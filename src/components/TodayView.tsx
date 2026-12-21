@@ -428,8 +428,8 @@ export function TodayView({
             className="nw-page rounded-xl"
             data-grid={dotGrid ? 'on' : 'off'}
           >
-            <div className="nw-line justify-between px-3 sm:px-4">
-              <p className="m-0 font-bold text-ink tabular-nums">{pageHeading}</p>
+            <div className="nw-line items-start justify-between pr-2">
+              <p className="nw-text font-bold tabular-nums">{pageHeading}</p>
               <button
                 type="button"
                 onClick={() => void handleCopyDayMarkdown()}
@@ -459,7 +459,7 @@ export function TodayView({
                   return (
                     <li
                       key={entry.id}
-                      className="group nw-line items-start gap-1 px-1 sm:px-2 hover:bg-surface-muted/40 transition-colors"
+                      className="group nw-line items-start pr-1 sm:pr-2 hover:bg-surface-muted/40 transition-colors"
                     >
                       <span
                         className="nw-signifier text-accent"
@@ -589,7 +589,7 @@ export function TodayView({
             )}
 
             {/* The next empty line of the page: write here. */}
-            <form onSubmit={handleSubmit} className="nw-line items-center gap-1 px-1 sm:px-2 pb-2">
+            <form onSubmit={handleSubmit} className="nw-line items-start pr-1 sm:pr-2">
               <button
                 type="button"
                 onClick={() => setPriority((p) => !p)}
@@ -622,7 +622,7 @@ export function TodayView({
                 onChange={(e) => handleInputChange(e.target.value)}
                 placeholder={t.today.newLinePlaceholder}
                 maxLength={2000}
-                className="nw-text min-w-0 flex-1 min-h-[40px] bg-transparent border-0 border-b border-dashed border-hairline px-1 text-ink placeholder:text-ink-muted/70 focus-visible:outline-none focus-visible:border-accent"
+                className="nw-text nw-write min-w-0 flex-1"
               />
               <button
                 type="submit"

@@ -78,23 +78,25 @@ export function ReflectionCard({ date, locale }: ReflectionCardProps) {
 
   return (
     <section
-      className="nw-page rounded-xl px-3 sm:px-4"
+      className="nw-page rounded-xl pr-3 sm:pr-4"
       data-grid={dotGrid ? 'on' : 'off'}
       aria-labelledby="reflection-title"
       aria-busy={state === 'loading' || state === 'saving' || undefined}
     >
-      <div className="nw-line justify-between">
-        <h2 id="reflection-title" className="m-0 text-base font-bold text-ink">
+      <div className="nw-line items-start justify-between">
+        <h2 id="reflection-title" className="nw-text text-base font-bold">
           {t.title}
         </h2>
-        <span className="text-xs text-ink-muted" role="status">
+        <span className="nw-text text-[0.875rem] text-ink-muted" role="status">
           {state === 'saving' ? t.saving : state === 'saved' ? t.saved : state === 'error' ? t.error : ''}
         </span>
       </div>
       {order.map((part) => (
-        <label key={part} className="block pb-3">
-          <span className="block text-sm font-semibold text-ink">{t[part].label}</span>
-          <span className="block text-xs text-ink-muted">{t[part].prompt}</span>
+        <label key={part} className="block">
+          <span className="nw-text block pb-0">
+            <span className="font-semibold">{t[part].label}</span>{' '}
+            <span className="text-ink-muted">· {t[part].prompt}</span>
+          </span>
           <textarea
             value={values[part]}
             disabled={state === 'loading'}
@@ -102,7 +104,7 @@ export function ReflectionCard({ date, locale }: ReflectionCardProps) {
             onBlur={() => flush(part)}
             rows={2}
             maxLength={2000}
-            className="nw-text mt-1 block w-full resize-y border-0 border-b border-dashed border-hairline bg-transparent px-1 py-0 text-ink placeholder:text-ink-muted/60 focus-visible:outline-none focus-visible:border-accent"
+            className="nw-text nw-write block w-full pt-0 min-h-[60px]"
             placeholder={t[part].placeholder}
           />
         </label>
