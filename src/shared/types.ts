@@ -20,6 +20,8 @@ export interface JournalEntry {
   type: EntryType;
   status: EntryStatus;
   priority: boolean;
+  /** Future-log entry: belongs to its month, not to a day yet. */
+  monthOnly: boolean;
   content: string;
   sortOrder: number;
   createdAt: string;
@@ -143,10 +145,21 @@ export interface SearchResults {
   collections: Array<{ id: number; collectionId: number; collectionTitle: string; content: string; done: boolean }>;
 }
 
+export interface FutureLogItem {
+  id: number;
+  entryDate: string;
+  type: EntryType;
+  status: EntryStatus;
+  priority: boolean;
+  content: string;
+  monthOnly: boolean;
+}
+
 export interface FutureMonthSummary {
   monthKey: string;
   total: number;
   openTasks: number;
+  items: FutureLogItem[];
 }
 
 export const BINGO_LINES: readonly number[][] = [

@@ -1,0 +1,1 @@
+ALTER TABLE "entries" ADD COLUMN "month_only" boolean DEFAULT false NOT NULL;

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, CornerDownLeft } from 'lucide-react';
 import type { FutureMonthSummary, JournalEntry, Locale } from '../shared/types.ts';
 import { formatDateISO, parseDateISO } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
@@ -17,6 +17,8 @@ interface MonthViewProps {
   onMigrateBulk: (taskIds: number[], targetDate: string) => Promise<void>;
   onScheduleTask: (taskId: number, targetDate: string) => Promise<void>;
   onCancelTask: (taskId: number) => Promise<void>;
+  onAddMonthTask: (monthKey: string, content: string) => Promise<void>;
+  onPlaceOnDay: (taskId: number, dateISO: string) => Promise<void>;
 }
 
 function shiftMonth(monthKey: string, delta: number): string {
@@ -37,11 +39,14 @@ export function MonthView({
   onMigrateBulk,
   onScheduleTask,
   onCancelTask,
+  onAddMonthTask,
+  onPlaceOnDay,
 }: MonthViewProps) {
   const t = getTranslations(locale);
   const [dotGrid] = useDotGrid();
   const todayISO = formatDateISO(new Date());
   const [busyIds, setBusyIds] = useState<number[]>([]);
+  const [newMonthTask, setNewMonthTask] = useState('');
   const dateLocale = locale === 'en' ? 'en-GB' : 'de-DE';
 
   const [yearNum, monthNum] = monthKey.split('-').map(Number);
@@ -56,6 +61,7 @@ export function MonthView({
   const byDate = useMemo(() => {
     const map = new Map<string, JournalEntry[]>();
     for (const e of monthEntries) {
+      if (e.monthOnly) continue; // future-log entries have no day yet
       const list = map.get(e.entryDate) ?? [];
       list.push(e);
       map.set(e.entryDate, list);
@@ -76,8 +82,15 @@ export function MonthView({
     return cells;
   }, [yearNum, monthNum, monthKey]);
 
-  const openMonthCount = monthEntries.filter((e) => e.type === 'task' && e.status === 'open').length;
-  const doneMonthCount = monthEntries.filter((e) => e.type === 'task' && e.status === 'done').length;
+  const monthTasks = monthEntries.filter((e) => e.monthOnly && e.status === 'open');
+  const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
+
+  const openMonthCount = monthEntries.filter(
+    (e) => e.type === 'task' && e.status === 'open',
+  ).length;
+  const doneMonthCount = monthEntries.filter(
+    (e) => e.type === 'task' && e.status === 'done',
+  ).length;
 
   // The next six months, for scheduling a task into the future log.
   const scheduleTargets = useMemo(() => {
@@ -87,7 +100,10 @@ export function MonthView({
       const [y, m] = key.split('-').map(Number);
       return {
         key,
-        label: new Date(y, m - 1, 1).toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' }),
+        label: new Date(y, m - 1, 1).toLocaleDateString(dateLocale, {
+          month: 'long',
+          year: 'numeric',
+        }),
       };
     });
   }, [todayISO, dateLocale]);
@@ -192,19 +208,32 @@ export function MonthView({
                         >
                           {cell.dayNum}
                         </span>
-                        <span className="w-8 shrink-0 font-mono text-xs text-ink-muted">{weekday}</span>
+                        <span className="w-8 shrink-0 font-mono text-xs text-ink-muted">
+                          {weekday}
+                        </span>
                         <span className="min-w-0 flex-1 truncate text-sm">
                           {shown.map((e, i) => (
-                            <span key={e.id} className={e.status === 'done' ? 'text-ink-muted' : 'text-ink'}>
+                            <span
+                              key={e.id}
+                              className={e.status === 'done' ? 'text-ink-muted' : 'text-ink'}
+                            >
                               {i > 0 && <span className="text-ink-muted"> · </span>}
                               <span className="font-mono text-ink-muted">
                                 {e.priority ? '* ' : ''}
-                                {e.type === 'event' ? '○ ' : e.type === 'note' ? '– ' : e.status === 'done' ? '× ' : '• '}
+                                {e.type === 'event'
+                                  ? '○ '
+                                  : e.type === 'note'
+                                    ? '– '
+                                    : e.status === 'done'
+                                      ? '× '
+                                      : '• '}
                               </span>
                               {e.content}
                             </span>
                           ))}
-                          {more > 0 && <span className="text-ink-muted font-mono text-xs"> +{more}</span>}
+                          {more > 0 && (
+                            <span className="text-ink-muted font-mono text-xs"> +{more}</span>
+                          )}
                         </span>
                       </button>
                     </li>
@@ -217,91 +246,181 @@ export function MonthView({
         {/* Monthly log, task page: migration. Every open task gets a deliberate
             decision, as in the paper method: carry it over, schedule it into a
             later month, or strike it because it is not worth it any more. */}
-        <aside className={`lg:col-span-5 space-y-6 ${openBacklog.length > 0 ? 'order-first lg:order-none' : ''}`}>
+        <aside className="order-first lg:order-none lg:col-span-5 space-y-6">
+          {openBacklog.length > 0 && (
+            <section
+              className="nw-page nw-page-month rounded-xl border border-hairline bg-surface px-4 sm:px-5"
+              data-grid={dotGrid ? 'on' : 'off'}
+              aria-labelledby="migration-title"
+            >
+              <h2 id="migration-title" className="nw-line m-0 text-base font-bold text-ink">
+                {t.month.migrationTitle}
+                {openBacklog.length > 0 && (
+                  <span className="ml-2 font-mono text-xs font-normal text-ink-muted tabular-nums">
+                    {openBacklog.length}
+                  </span>
+                )}
+              </h2>
+              <p className="m-0 pb-3 text-sm text-ink-muted">
+                {openBacklog.length === 0 ? t.month.openQueueEmpty : t.month.migrationHint}
+              </p>
+
+              {openBacklog.length > 0 && (
+                <ul className="list-none m-0 p-0 pb-3">
+                  {openBacklog.map((task) => {
+                    const busy = busyIds.includes(task.id);
+                    return (
+                      <li
+                        key={task.id}
+                        className="border-t border-hairline py-2"
+                        aria-busy={busy || undefined}
+                      >
+                        <div className="flex items-baseline gap-2">
+                          <span className="font-mono text-ink" aria-hidden="true">
+                            {task.priority ? '* •' : '•'}
+                          </span>
+                          <p className="m-0 min-w-0 flex-1 break-words text-sm text-ink">
+                            {task.content}
+                          </p>
+                          <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums">
+                            {parseDateISO(task.entryDate).toLocaleDateString(dateLocale, {
+                              day: '2-digit',
+                              month: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-5">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void decide(task.id, () => onMigrateBulk([task.id], todayISO))
+                            }
+                            className="nw-choice"
+                          >
+                            <span className="font-mono" aria-hidden="true">
+                              &gt;
+                            </span>{' '}
+                            {t.month.migrateToday}
+                          </button>
+                          <label className="nw-choice cursor-pointer">
+                            <span className="font-mono" aria-hidden="true">
+                              &lt;
+                            </span>
+                            <span className="sr-only">
+                              {t.month.scheduleLabel}: {task.content}
+                            </span>
+                            <select
+                              disabled={busy}
+                              value=""
+                              onChange={(e) => {
+                                const target = e.target.value;
+                                if (target) {
+                                  void decide(task.id, () =>
+                                    onScheduleTask(task.id, `${target}-01`),
+                                  );
+                                }
+                              }}
+                              className="bg-transparent text-sm text-ink focus-visible:outline-none"
+                            >
+                              <option value="">{t.month.scheduleLabel}</option>
+                              {scheduleTargets.map((m) => (
+                                <option key={m.key} value={m.key}>
+                                  {m.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void decide(task.id, () => onCancelTask(task.id))}
+                            className="nw-choice text-ink-muted"
+                          >
+                            <span className="line-through">{t.month.strike}</span>
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {/* Monthly task page: what belongs to this month without a day yet. */}
           <section
             className="nw-page nw-page-month rounded-xl border border-hairline bg-surface px-4 sm:px-5"
             data-grid={dotGrid ? 'on' : 'off'}
-            aria-labelledby="migration-title"
+            aria-labelledby="month-tasks-title"
           >
-            <h2 id="migration-title" className="nw-line m-0 text-base font-bold text-ink">
-              {t.month.migrationTitle}
-              {openBacklog.length > 0 && (
-                <span className="ml-2 font-mono text-xs font-normal text-ink-muted tabular-nums">
-                  {openBacklog.length}
-                </span>
-              )}
+            <h2 id="month-tasks-title" className="nw-line m-0 text-base font-bold text-ink">
+              {t.month.monthTasksTitle}
             </h2>
-            <p className="m-0 pb-3 text-sm text-ink-muted">
-              {openBacklog.length === 0 ? t.month.openQueueEmpty : t.month.migrationHint}
-            </p>
-
-            {openBacklog.length > 0 && (
-              <ul className="list-none m-0 p-0 pb-3">
-                {openBacklog.map((task) => {
-                  const busy = busyIds.includes(task.id);
-                  return (
-                    <li key={task.id} className="border-t border-hairline py-2" aria-busy={busy || undefined}>
-                      <div className="flex items-baseline gap-2">
-                        <span className="font-mono text-ink" aria-hidden="true">
-                          {task.priority ? '* •' : '•'}
-                        </span>
-                        <p className="m-0 min-w-0 flex-1 break-words text-sm text-ink">{task.content}</p>
-                        <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums">
-                          {parseDateISO(task.entryDate).toLocaleDateString(dateLocale, {
-                            day: '2-digit',
-                            month: '2-digit',
-                          })}
-                        </span>
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-5">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void decide(task.id, () => onMigrateBulk([task.id], todayISO))}
-                          className="nw-choice"
-                        >
-                          <span className="font-mono" aria-hidden="true">&gt;</span> {t.month.migrateToday}
-                        </button>
-                        <label className="nw-choice cursor-pointer">
-                          <span className="font-mono" aria-hidden="true">&lt;</span>
-                          <span className="sr-only">{t.month.scheduleLabel}: {task.content}</span>
-                          <select
-                            disabled={busy}
-                            value=""
-                            onChange={(e) => {
-                              const target = e.target.value;
-                              if (target) {
-                                void decide(task.id, () => onScheduleTask(task.id, `${target}-01`));
-                              }
-                            }}
-                            className="bg-transparent text-sm text-ink focus-visible:outline-none"
-                          >
-                            <option value="">{t.month.scheduleLabel}</option>
-                            {scheduleTargets.map((m) => (
-                              <option key={m.key} value={m.key}>
-                                {m.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void decide(task.id, () => onCancelTask(task.id))}
-                          className="nw-choice text-ink-muted"
-                        >
-                          <span className="line-through">{t.month.strike}</span>
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+            <form
+              className="nw-line gap-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const text = newMonthTask.trim();
+                if (!text) return;
+                setNewMonthTask('');
+                void onAddMonthTask(monthKey, text);
+              }}
+            >
+              <span className="nw-bullet text-ink" aria-hidden="true">
+                •
+              </span>
+              <input
+                type="text"
+                value={newMonthTask}
+                onChange={(e) => setNewMonthTask(e.target.value)}
+                aria-label={t.month.monthTaskPlaceholder}
+                placeholder={t.month.monthTaskPlaceholder}
+                maxLength={2000}
+                enterKeyHint="send"
+                className="nw-text min-w-0 flex-1 min-h-[40px] bg-transparent border-0 border-b border-dashed border-hairline px-1 text-ink placeholder:text-ink-muted/70 focus-visible:outline-none focus-visible:border-accent"
+              />
+              <button
+                type="submit"
+                disabled={newMonthTask.trim().length === 0}
+                aria-label={t.today.addButton}
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-ink hover:bg-surface-muted disabled:opacity-30"
+              >
+                <CornerDownLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </form>
+            <ul className="list-none m-0 p-0 pb-3">
+              {monthTasks.map((task) => (
+                <li
+                  key={task.id}
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline py-2"
+                >
+                  <span className="font-mono text-ink" aria-hidden="true">
+                    {task.priority ? '* •' : '•'}
+                  </span>
+                  <p className="m-0 min-w-0 flex-1 break-words text-sm text-ink">{task.content}</p>
+                  <label className="nw-choice cursor-pointer">
+                    <span className="font-mono" aria-hidden="true">
+                      &gt;
+                    </span>
+                    <span className="sr-only">
+                      {t.month.placeOnDay}: {task.content}
+                    </span>
+                    <input
+                      type="date"
+                      min={`${monthKey}-01`}
+                      max={`${monthKey}-${String(daysInMonth).padStart(2, '0')}`}
+                      value=""
+                      onChange={(e) => e.target.value && void onPlaceOnDay(task.id, e.target.value)}
+                      className="w-[8.5rem] bg-transparent text-sm text-ink focus-visible:outline-none"
+                    />
+                  </label>
+                </li>
+              ))}
+            </ul>
           </section>
         </aside>
       </div>
-
 
       {/* Future Log: next 6 months strip */}
       {futureMonths.length > 0 && (
@@ -329,14 +448,32 @@ export function MonthView({
                     active ? 'bg-surface-muted/70' : 'hover:bg-surface-muted/50'
                   }`}
                 >
-                  <p className={`text-sm font-bold text-ink ${active ? 'underline decoration-2 underline-offset-4' : ''}`}>{label}</p>
+                  <p
+                    className={`text-sm font-bold text-ink ${active ? 'underline decoration-2 underline-offset-4' : ''}`}
+                  >
+                    {label}
+                  </p>
                   <p className="mt-1 font-mono text-xs text-ink-muted tabular-nums">
                     {fm.total} {t.future.entriesLabel}
                   </p>
-                  {fm.openTasks > 0 && (
-                    <p className="font-mono text-[11px] text-ink tabular-nums">
-                      • {fm.openTasks} {t.future.openLabel}
-                    </p>
+                  {fm.items.length > 0 && (
+                    <ul className="mt-1.5 list-none space-y-0.5 p-0 text-xs text-ink">
+                      {fm.items.slice(0, 4).map((item) => (
+                        <li key={item.id} className="truncate">
+                          <span className="font-mono text-ink-muted">
+                            {item.type === 'event'
+                              ? `○ ${Number(item.entryDate.slice(8))}. `
+                              : item.type === 'note'
+                                ? '– '
+                                : '• '}
+                          </span>
+                          {item.content}
+                        </li>
+                      ))}
+                      {fm.items.length > 4 && (
+                        <li className="font-mono text-ink-muted">+{fm.items.length - 4}</li>
+                      )}
+                    </ul>
                   )}
                 </button>
               );

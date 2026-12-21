@@ -477,6 +477,35 @@ export default function App() {
     }
   };
 
+  const handleAddMonthTask = async (monthKey: string, content: string) => {
+    try {
+      const res = await authFetch('/api/entries', {
+        method: 'POST',
+        body: JSON.stringify({ entryDate: `${monthKey}-01`, type: 'task', content, monthOnly: true }),
+      });
+      if (!res.ok) throw new Error('Create failed');
+      await loadMonthData(selectedMonth);
+    } catch (err) {
+      console.error(err);
+      setBannerError(t.common.errorGeneric);
+    }
+  };
+
+  const handlePlaceOnDay = async (taskId: number, dateISO: string) => {
+    try {
+      const res = await authFetch(`/api/entries/${taskId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ entryDate: dateISO, monthOnly: false }),
+      });
+      if (!res.ok) throw new Error('Place failed');
+      await Promise.all([loadMonthData(selectedMonth), loadDayEntries(selectedDate)]);
+      showToast(t.month.placedToast);
+    } catch (err) {
+      console.error(err);
+      setBannerError(t.common.errorGeneric);
+    }
+  };
+
   const handleCancelTask = async (taskId: number) => {
     try {
       const res = await authFetch(`/api/entries/${taskId}`, {
@@ -983,6 +1012,8 @@ export default function App() {
             onMigrateBulk={handleMigrateBulk}
             onScheduleTask={handleScheduleTask}
             onCancelTask={handleCancelTask}
+            onAddMonthTask={handleAddMonthTask}
+            onPlaceOnDay={handlePlaceOnDay}
           />
         )}
 

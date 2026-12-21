@@ -68,6 +68,7 @@ const createEntrySchema = z.object({
   type: z.enum(['task', 'event', 'note']),
   content: z.string().trim().min(1).max(2000),
   priority: z.boolean().optional(),
+  monthOnly: z.boolean().optional(),
 });
 
 const updateEntrySchema = z.object({
@@ -76,6 +77,7 @@ const updateEntrySchema = z.object({
   type: z.enum(['task', 'event', 'note']).optional(),
   priority: z.boolean().optional(),
   entryDate: z.string().regex(DATE_RE).optional(),
+  monthOnly: z.boolean().optional(),
 });
 
 const reflectionSchema = z
@@ -491,6 +493,7 @@ async function createServer() {
         type: parsed.data.type as EntryType,
         content: parsed.data.content,
         priority: parsed.data.priority,
+        monthOnly: parsed.data.monthOnly,
       });
       res.status(201).json({ entry: created });
     } catch (error) {
@@ -539,6 +542,7 @@ async function createServer() {
         type: parsed.data.type as EntryType | undefined,
         priority: parsed.data.priority,
         entryDate: parsed.data.entryDate,
+        monthOnly: parsed.data.monthOnly,
       });
       if (!updated) {
         res.status(404).json({ error: 'Entry not found.' });

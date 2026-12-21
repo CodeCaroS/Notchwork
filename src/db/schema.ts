@@ -117,6 +117,8 @@ export const entries = pgTable(
     type: text('type').notNull(), // 'task' | 'event' | 'note'
     status: text('status').notNull().default('open'), // 'open' | 'done' | 'migrated' | 'scheduled' | 'cancelled'
     priority: boolean('priority').notNull().default(false),
+    // Future-log entry: belongs to the month of entryDate (stored as the 1st), no day yet.
+    monthOnly: boolean('month_only').notNull().default(false),
     content: text('content').notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: timestamp('created_at').defaultNow().notNull(),

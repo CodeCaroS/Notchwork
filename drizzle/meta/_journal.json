@@ -15,6 +15,13 @@
       "when": 1797848157558,
       "tag": "0001_reflections",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797848372811,
+      "tag": "0002_future_log",
+      "breakpoints": true
     }
   ]
 }
