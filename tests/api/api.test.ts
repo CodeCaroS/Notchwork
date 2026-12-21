@@ -98,6 +98,17 @@ describe.skipIf(!run)('API', () => {
     await db?.end();
   });
 
+  it('sends security headers with a strict CSP', async () => {
+    // An API route: the built frontend (dist/) does not exist in CI.
+    const res = await api('/api/auth-providers');
+    const csp = res.headers.get('content-security-policy') ?? '';
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).not.toContain('unsafe-inline');
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
   it('reports the configured sign-in providers', async () => {
     const res = await api('/api/auth-providers');
     expect(await res.json()).toEqual({ google: true });
