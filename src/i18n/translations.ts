@@ -137,6 +137,7 @@ export const translations = {
     month: {
       title: 'Monatsübersicht',
       subtitle: 'Tage mit Einträgen im Überblick und Übernahme offener Aufgaben.',
+      calendarTitle: 'Kalender',
       openQueueTitle: 'Offene Aufgaben vor diesem Monat',
       openQueueEmpty: 'Keine offenen Aufgaben aus früheren Tagen.',
       migrateSelected: 'Ausgewählte nach heute übernehmen',
@@ -291,7 +292,7 @@ export const translations = {
       actionPrint: 'Aktuelle Ansicht drucken',
     },
     future: {
-      heading: 'Zukunftsübersicht (nächste 6 Monate)',
+      heading: 'Zukunftslog (nächste 6 Monate)',
       entriesLabel: 'Einträge',
       openLabel: 'offen',
     },
@@ -432,6 +433,7 @@ export const translations = {
     month: {
       title: 'Monthly overview',
       subtitle: 'Review active days across the month and migrate open tasks.',
+      calendarTitle: 'Calendar',
       openQueueTitle: 'Open tasks before this month',
       openQueueEmpty: 'No open tasks carried over from earlier days.',
       migrateSelected: 'Migrate selected to today',
