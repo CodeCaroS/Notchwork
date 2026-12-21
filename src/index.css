@@ -60,6 +60,10 @@
 }
 
 @layer components {
+/* Tailwind preflight sets margin: 0 on everything, which pins native modal
+   dialogs to the top left. Give joinery dialogs their centring back. */
+.jn-dialog { margin: auto; }
+
 /* Notebook page: a 24 px dot grid (joinery's space-4), lines two grid steps high,
    so every entry sits on the dots like in a paper bullet journal. */
 .nw-page {

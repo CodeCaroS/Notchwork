@@ -27,6 +27,7 @@ import { HabitEditorModal } from './components/HabitEditorModal.tsx';
 import { SearchModal } from './components/SearchModal.tsx';
 import { LegalModal, type LegalDocType } from './components/LegalModal.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
+import { ShortcutsDialog } from './components/ShortcutsDialog.tsx';
 import {
   clearOutbox,
   enqueue,
@@ -171,14 +172,45 @@ export default function App() {
     };
   }, []);
 
-  // Global Cmd/Ctrl+K shortcut for instant search
+  // Keyboard: Cmd/Ctrl+K search, plus a few single keys for rapid logging
+  // (never while typing in a field). ? lists them.
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   useEffect(() => {
     if (!sessionUser) return;
+    const tabs: ActiveTab[] = ['today', 'habits', 'month', 'bingo', 'collections'];
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen((open) => !open);
+        return;
       }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (document.querySelector('[role="dialog"], dialog[open]') && e.key !== 'Escape') return;
+
+      const key = e.key;
+      if (key === '?') {
+        setShortcutsOpen((open) => !open);
+      } else if (key === 'Escape') {
+        setShortcutsOpen(false);
+        return;
+      } else if (key === 'n' || key === '/') {
+        setActiveTab('today');
+        requestAnimationFrame(() => document.getElementById('nw-new-line')?.focus());
+      } else if (key === 't') {
+        setActiveTab('today');
+        setSelectedDate(formatDateISO(new Date()));
+      } else if (key === 'j' || key === 'ArrowLeft') {
+        setSelectedDate((d) => addDaysISO(d, -1));
+      } else if (key === 'k' || key === 'ArrowRight') {
+        setSelectedDate((d) => addDaysISO(d, 1));
+      } else if (/^[1-5]$/.test(key)) {
+        setActiveTab(tabs[Number(key) - 1]);
+      } else {
+        return;
+      }
+      e.preventDefault();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -1271,6 +1303,7 @@ export default function App() {
         />
       )}
 
+      <ShortcutsDialog locale={locale} open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       {legalDoc && <LegalModal locale={locale} doc={legalDoc} onClose={() => setLegalDoc(null)} />}
 
       {toast && (
