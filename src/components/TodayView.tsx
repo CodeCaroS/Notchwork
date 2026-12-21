@@ -103,6 +103,23 @@ export function TodayView({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState('');
 
+  // Each day keeps its own unsent line, like each page of the journal. Turning
+  // to another day puts the current draft aside and brings back that day's.
+  type Draft = { content: string; type: EntryType; priority: boolean };
+  const drafts = useRef(new Map<string, Draft>());
+  const [draftDate, setDraftDate] = useState(selectedDate);
+  const selectedDateRef = useRef(selectedDate);
+  selectedDateRef.current = selectedDate;
+  if (draftDate !== selectedDate) {
+    if (content) drafts.current.set(draftDate, { content, type, priority });
+    else drafts.current.delete(draftDate);
+    const next = drafts.current.get(selectedDate);
+    setContent(next?.content ?? '');
+    setType(next?.type ?? 'task');
+    setPriority(next?.priority ?? false);
+    setDraftDate(selectedDate);
+  }
+
   const activeHabits = useMemo(() => habits.filter((h) => !h.archived), [habits]);
 
   const weekStrip = useMemo(() => {
@@ -240,8 +257,12 @@ export function TodayView({
           priority: parsed.priority,
         });
         if (!created) {
-          // Give the text back instead of losing it.
-          setContent((current) => (current ? current : raw));
+          // Give the text back to its own day instead of losing it.
+          if (selectedDateRef.current === date) {
+            setContent((current) => (current ? current : raw));
+          } else if (!drafts.current.get(date)?.content) {
+            drafts.current.set(date, { content: raw, type: parsed.type, priority: parsed.priority });
+          }
         } else if (parsed.done) {
           await onUpdateEntry(created.id, { status: 'done' });
         }
