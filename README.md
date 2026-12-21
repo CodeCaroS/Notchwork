@@ -27,6 +27,10 @@ For Google sign-in on localhost, add `http://localhost:3000/api/auth/callback/go
 
 Planned work is tracked in the GitHub issues.
 
+## Tests
+
+`npm test` runs the unit tests. The API tests start the real server against a Postgres database that gets wiped, so they only run when `TEST_SQL_DB_NAME` (must contain "test") and the other `TEST_SQL_*` variables are set. CI runs both on every pull request.
+
 ## Database changes
 
 After editing `src/db/schema.ts`, create a migration with `npx drizzle-kit generate --config src/db/drizzle.config.ts` and commit the new files in `drizzle/`.

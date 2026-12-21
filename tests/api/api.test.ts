@@ -1,0 +1,239 @@
+/**
+ * API tests against the real server and a throwaway Postgres.
+ *
+ * Run with a database whose name contains "test" (it is wiped first):
+ *   TEST_SQL_HOST=127.0.0.1 TEST_SQL_PORT=5432 TEST_SQL_USER=notchwork \
+ *   TEST_SQL_PASSWORD=... TEST_SQL_DB_NAME=notchwork_test npm test
+ * Without TEST_SQL_DB_NAME these tests are skipped.
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { createHmac, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import pg from 'pg';
+
+const dbName = process.env['TEST_SQL_DB_NAME'];
+const run = Boolean(dbName);
+const SECRET = 'api-test-secret-0123456789abcdefghijklmnop';
+const PORT = 3400 + Math.floor(Math.random() * 400);
+const BASE = `http://127.0.0.1:${PORT}`;
+
+const dbConfig = {
+  host: process.env['TEST_SQL_HOST'] || '127.0.0.1',
+  port: Number(process.env['TEST_SQL_PORT'] || 5432),
+  user: process.env['TEST_SQL_USER'] || 'notchwork',
+  password: process.env['TEST_SQL_PASSWORD'] || '',
+  database: dbName,
+};
+
+let server: ChildProcess | undefined;
+let db: pg.Client;
+
+/** Creates a signed-in user straight in the auth tables and returns its cookie header. */
+async function signIn(email: string): Promise<{ id: string; cookie: string }> {
+  const id = randomUUID();
+  const token = randomUUID().replace(/-/g, '');
+  await db.query('insert into auth_user (id, name, email) values ($1, $2, $3)', [id, email, email]);
+  await db.query(
+    "insert into auth_session (id, expires_at, token, user_id, updated_at) values ($1, now() + interval '1 day', $2, $3, now())",
+    [randomUUID(), token, id],
+  );
+  const signature = createHmac('sha256', SECRET).update(token).digest('base64');
+  return { id, cookie: `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}` };
+}
+
+function api(path: string, cookie?: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  if (cookie) headers.set('Cookie', cookie);
+  if (init.body) headers.set('Content-Type', 'application/json');
+  return fetch(BASE + path, { ...init, headers });
+}
+
+async function waitForServer() {
+  for (let i = 0; i < 120; i++) {
+    try {
+      const res = await fetch(`${BASE}/api/auth/ok`);
+      if (res.ok) return;
+    } catch {
+      // not up yet
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error('Server did not start');
+}
+
+describe.skipIf(!run)('API', () => {
+  beforeAll(async () => {
+    if (!dbName?.includes('test')) throw new Error('TEST_SQL_DB_NAME must contain "test"; it gets wiped.');
+    db = new pg.Client(dbConfig);
+    await db.connect();
+    await db.query('drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;');
+
+    // Strip Vitest's markers: Better Auth turns off its origin checks when it thinks it runs in a test.
+    const parentEnv = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith('VITEST') && key !== 'TEST' && key !== 'NODE_ENV'),
+    );
+    server = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server.ts'], {
+      env: {
+        ...parentEnv,
+        NODE_ENV: 'production',
+        PORT: String(PORT),
+        APP_URL: BASE,
+        BETTER_AUTH_SECRET: SECRET,
+        GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com',
+        GOOGLE_CLIENT_SECRET: 'test',
+        SQL_HOST: dbConfig.host,
+        SQL_PORT: String(dbConfig.port),
+        SQL_USER: dbConfig.user,
+        SQL_PASSWORD: dbConfig.password,
+        SQL_DB_NAME: dbName,
+        DOTENV_CONFIG_PATH: 'tests/no-such.env',
+      },
+      stdio: ['ignore', 'inherit', 'inherit'],
+    });
+    await waitForServer();
+  });
+
+  afterAll(async () => {
+    server?.kill();
+    await db?.end();
+  });
+
+  it('reports the configured sign-in providers', async () => {
+    const res = await api('/api/auth-providers');
+    expect(await res.json()).toEqual({ google: true });
+  });
+
+  it('rejects requests without a session', async () => {
+    expect((await api('/api/me')).status).toBe(401);
+    expect((await api('/api/entries?date=2026-12-21')).status).toBe(401);
+    expect((await api('/api/export')).status).toBe(401);
+    const forged = 'better-auth.session_token=abc.def';
+    expect((await api('/api/me', forged)).status).toBe(401);
+  });
+
+  it('refuses redirects to foreign sites after sign-in', async () => {
+    const res = await api('/api/auth/sign-in/social', undefined, {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'google', callbackURL: 'https://evil.example/' }),
+    });
+    const body = await res.text();
+    expect(res.status, body).toBe(403);
+    expect(body).toContain('INVALID_CALLBACK_URL');
+
+    const ok = await api('/api/auth/sign-in/social', undefined, {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'google', callbackURL: '/' }),
+    });
+    const { url } = await ok.json();
+    expect(new URL(url).host).toBe('accounts.google.com');
+    expect(new URL(url).searchParams.get('code_challenge_method')).toBe('S256');
+  });
+
+  it('creates, updates and lists entries for the signed-in user', async () => {
+    const { cookie } = await signIn('anna@example.com');
+    const me = await api('/api/me', cookie);
+    expect(me.status).toBe(200);
+    expect((await me.json()).user.email).toBe('anna@example.com');
+
+    const created = await api('/api/entries', cookie, {
+      method: 'POST',
+      body: JSON.stringify({ entryDate: '2026-12-21', type: 'task', content: 'Steuer', priority: true }),
+    });
+    expect(created.status).toBe(201);
+    const { entry } = await created.json();
+
+    const patched = await api(`/api/entries/${entry.id}`, cookie, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'done' }),
+    });
+    expect(patched.status).toBe(200);
+
+    const list = await (await api('/api/entries?date=2026-12-21', cookie)).json();
+    expect(list.entries).toHaveLength(1);
+    expect(list.entries[0]).toMatchObject({ content: 'Steuer', status: 'done', priority: true });
+  });
+
+  it('validates entry input', async () => {
+    const { cookie } = await signIn('val@example.com');
+    const bad = [
+      { entryDate: '21.12.2026', type: 'task', content: 'x' },
+      { entryDate: '2026-12-21', type: 'todo', content: 'x' },
+      { entryDate: '2026-12-21', type: 'task', content: '   ' },
+      { entryDate: '2026-12-21', type: 'task', content: 'x'.repeat(2001) },
+    ];
+    for (const body of bad) {
+      const res = await api('/api/entries', cookie, { method: 'POST', body: JSON.stringify(body) });
+      expect(res.status, JSON.stringify(body).slice(0, 60)).toBe(400);
+    }
+  });
+
+  it("keeps users out of each other's data", async () => {
+    const anna = await signIn('anna2@example.com');
+    const ben = await signIn('ben@example.com');
+    const { entry } = await (
+      await api('/api/entries', anna.cookie, {
+        method: 'POST',
+        body: JSON.stringify({ entryDate: '2026-12-22', type: 'note', content: 'privat' }),
+      })
+    ).json();
+
+    const benList = await (await api('/api/entries?date=2026-12-22', ben.cookie)).json();
+    expect(benList.entries).toHaveLength(0);
+
+    const patch = await api(`/api/entries/${entry.id}`, ben.cookie, {
+      method: 'PATCH',
+      body: JSON.stringify({ content: 'gehackt' }),
+    });
+    expect(patch.status).not.toBe(200);
+    expect((await api(`/api/entries/${entry.id}`, ben.cookie, { method: 'DELETE' })).status).not.toBe(200);
+
+    const annaList = await (await api('/api/entries?date=2026-12-22', anna.cookie)).json();
+    expect(annaList.entries[0].content).toBe('privat');
+
+    await api('/api/habits/starter', anna.cookie, { method: 'POST', body: JSON.stringify({ locale: 'de' }) });
+    const { habits } = await (await api('/api/habits?year=2026', anna.cookie)).json();
+    expect(habits.length).toBeGreaterThan(0);
+    const habit = habits[0];
+    const foreignLog = await api('/api/habit-logs', ben.cookie, {
+      method: 'PUT',
+      body: JSON.stringify({ habitId: habit.id, logDate: '2026-12-22', levelId: habit.levels[0].id }),
+    });
+    expect(foreignLog.status).toBe(404);
+  });
+
+  it('exports JSON and Markdown', async () => {
+    const { cookie } = await signIn('export@example.com');
+    await api('/api/entries', cookie, {
+      method: 'POST',
+      body: JSON.stringify({ entryDate: '2026-12-21', type: 'event', content: 'Zahnarzt' }),
+    });
+    const json = await api('/api/export?format=json', cookie);
+    expect(json.headers.get('content-disposition')).toMatch(/attachment/);
+    const data = await json.json();
+    expect(JSON.stringify(data)).toContain('Zahnarzt');
+
+    const md = await api('/api/export?format=markdown', cookie);
+    expect(md.headers.get('content-type')).toMatch(/text\/markdown/);
+    expect(await md.text()).toContain('Zahnarzt');
+  });
+
+  it('deletes the account with all data and ends the session', async () => {
+    const { id, cookie } = await signIn('gone@example.com');
+    await api('/api/entries', cookie, {
+      method: 'POST',
+      body: JSON.stringify({ entryDate: '2026-12-21', type: 'task', content: 'weg' }),
+    });
+    expect((await api('/api/account', cookie, { method: 'DELETE' })).status).toBe(200);
+    expect((await api('/api/me', cookie)).status).toBe(401);
+
+    const left = await db.query(
+      `select
+         (select count(*) from auth_user where id = $1)::int as auth_users,
+         (select count(*) from auth_session where user_id = $1)::int as sessions,
+         (select count(*) from users where uid = $1)::int as users,
+         (select count(*) from entries e join users u on u.id = e.user_id where u.uid = $1)::int as entries`,
+      [id],
+    );
+    expect(left.rows[0]).toEqual({ auth_users: 0, sessions: 0, users: 0, entries: 0 });
+  });
+});

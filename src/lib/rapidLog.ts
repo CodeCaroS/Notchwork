@@ -23,7 +23,7 @@ export function parseRapidLog(
   let done = false;
 
   for (let i = 0; i < 2; i++) {
-    const match = /^([-oO.*xX])\s+/.exec(rest);
+    const match = /^([-oO.*xX])(?:\s+|$)/.exec(rest);
     if (!match) break;
     const sign = match[1];
     if (sign === '*') priority = true;
