@@ -73,6 +73,10 @@
 .jn-dialog.jn-sheet { margin: auto auto 0 !important; }
 /* Phones navigate with the BottomBar, so the app bar keeps only name and tools,
    and toasts sit above the bar instead of on it. */
+/* joinery wraps a Button's content in one label span: keep an icon and its
+   text on one line with the button's gap. */
+.jn-button__label { display: inline-flex; align-items: center; gap: var(--jn-space-2); }
+
 /* Long German labels break at their soft hyphen (Gewohn-heiten), not mid-letter. */
 .jn-bar__label { overflow-wrap: normal; hyphens: manual; }
 

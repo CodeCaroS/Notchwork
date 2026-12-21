@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Download, FileJson, FileText, LogOut, Trash2 } from 'lucide-react';
-import { HoldButton, SegmentedControl, ToggleSwitch } from '@codecaros/joinery-react';
+import { Button, HoldButton, SegmentedControl, ToggleSwitch } from '@codecaros/joinery-react';
 import { useDotGrid } from '../hooks/useDotGrid.ts';
 import type { Locale, ThemeMode, UserProfile } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
@@ -82,17 +82,16 @@ export function SettingsView({
                 {t.account.exportMarkdownDesc}
               </p>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="primary"
               disabled={exporting !== null}
               onClick={() => void handleExportClick('markdown')}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60 transition-colors"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               <span>
                 {exporting === 'markdown' ? t.common.loading : t.account.exportMarkdownBtn}
               </span>
-            </button>
+            </Button>
           </div>
 
           <div className="rounded-xl border border-hairline bg-surface p-5 flex flex-col justify-between gap-4">
@@ -103,15 +102,14 @@ export function SettingsView({
               </div>
               <p className="text-xs text-ink-muted leading-relaxed">{t.account.exportJsonDesc}</p>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               disabled={exporting !== null}
               onClick={() => void handleExportClick('json')}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-hairline bg-surface-muted px-4 py-2 text-sm font-semibold text-ink hover:bg-hairline/70 disabled:opacity-60 transition-colors"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               <span>{exporting === 'json' ? t.common.loading : t.account.exportJsonBtn}</span>
-            </button>
+            </Button>
           </div>
         </div>
       </section>
@@ -188,14 +186,10 @@ export function SettingsView({
           <p className="text-xs text-ink-muted">{t.account.emailLabel}</p>
           <p className="text-sm font-semibold text-ink">{profile.email}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => void onSignOut()}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-hairline bg-canvas px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted transition-colors whitespace-nowrap"
-        >
+        <Button variant="secondary" onClick={() => void onSignOut()}>
           <LogOut className="h-4 w-4" aria-hidden="true" />
           <span>{t.common.signOut}</span>
-        </button>
+        </Button>
       </section>
 
       {/* Legal links */}

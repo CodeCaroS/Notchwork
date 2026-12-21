@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@codecaros/joinery-react';
 import type { HabitLevel, HabitWithDetails, Locale } from '../shared/types.ts';
 import { addDaysISO, formatDateISO } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
@@ -332,17 +333,18 @@ export function YearGrid({
                   </button>
                 );
               })}
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="small"
+                className="shrink-0"
                 onClick={() => {
                   void onSetLog(habit.id, selectedDate, null, null);
                   setNoteDraft('');
                   setSelectedDate(null);
                 }}
-                className="inline-flex min-h-[36px] items-center rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted hover:text-ink transition-colors whitespace-nowrap shrink-0"
               >
                 {t.habits.clearValue}
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -367,8 +369,10 @@ export function YearGrid({
               }}
               className="flex-1 min-h-[38px] rounded-lg border border-hairline bg-surface px-3 text-xs text-ink placeholder:text-ink-muted/70 focus-visible:outline-2 focus-visible:outline-accent"
             />
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="small"
+              className="shrink-0"
               onClick={() => {
                 void onSetLog(
                   habit.id,
@@ -377,10 +381,9 @@ export function YearGrid({
                   noteDraft.trim() || null,
                 );
               }}
-              className="min-h-[38px] rounded-lg border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-surface-muted transition-colors whitespace-nowrap shrink-0"
             >
               {t.habits.saveNote}
-            </button>
+            </Button>
           </div>
         </div>
       )}

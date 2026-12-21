@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ConfirmDialog } from '@codecaros/joinery-react';
+import { Button, ConfirmDialog, TextField } from '@codecaros/joinery-react';
 import { ArrowRight, Check, Plus, Trash2 } from 'lucide-react';
 import { Sheet } from './Sheet.tsx';
 import type { CollectionWithItems, Locale } from '../shared/types.ts';
@@ -93,14 +93,14 @@ export function CollectionsView({
           </p>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          className="shrink-0 self-start"
           onClick={() => setShowCreateModal(true)}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>{t.collections.newList}</span>
-        </button>
+        </Button>
       </div>
 
       {loading ? (
@@ -114,20 +114,12 @@ export function CollectionsView({
             {t.collections.emptyText}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(true)}
-              className="min-h-[44px] rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:bg-accent-hover transition-colors"
-            >
+            <Button variant="primary" onClick={() => setShowCreateModal(true)}>
               {t.collections.newList}
-            </button>
-            <button
-              type="button"
-              onClick={() => void onLoadStarters()}
-              className="min-h-[44px] rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-semibold text-ink hover:bg-surface-muted transition-colors"
-            >
+            </Button>
+            <Button variant="secondary" onClick={() => void onLoadStarters()}>
               {t.collections.loadStarters}
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
@@ -184,23 +176,26 @@ export function CollectionsView({
                 </button>
               </div>
 
-              <form onSubmit={(e) => void handleAddItem(e)} className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
+              <form
+                onSubmit={(e) => void handleAddItem(e)}
+                className="flex flex-col gap-2 sm:flex-row sm:items-end"
+              >
+                <TextField
+                  id={`collection-add-${activeCollection.id}`}
+                  label={t.collections.addItemLabel}
+                  className="flex-1"
                   value={newItemText}
                   onChange={(e) => setNewItemText(e.target.value)}
                   maxLength={400}
-                  placeholder={t.collections.addItemPlaceholder}
-                  className="flex-1 min-h-[44px] rounded-lg border border-hairline bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted/75 focus-visible:outline-2 focus-visible:outline-accent"
                 />
-                <button
+                <Button
+                  variant="primary"
                   type="submit"
                   disabled={busy || newItemText.trim().length === 0}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50 transition-colors whitespace-nowrap"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   <span>{t.today.addButton}</span>
-                </button>
+                </Button>
               </form>
 
               <div className="rounded-xl border border-hairline bg-surface divide-y divide-hairline">
@@ -237,15 +232,15 @@ export function CollectionsView({
 
                       <div className="flex items-center gap-1 shrink-0 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
                         {!item.done && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="secondary"
+                            size="small"
                             onClick={() => void onSendItemToToday(item.content)}
                             title={t.collections.sendToToday}
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-hairline bg-canvas px-2.5 text-xs font-semibold text-ink hover:bg-surface-muted whitespace-nowrap"
                           >
                             <ArrowRight className="h-3 w-3" aria-hidden="true" />
                             <span className="hidden sm:inline">{t.collections.sendToToday}</span>
-                          </button>
+                          </Button>
                         )}
                         <button
                           type="button"
@@ -269,11 +264,9 @@ export function CollectionsView({
       {showCreateModal && (
         <Sheet id="collection-new" title={t.collections.newList} closeLabel={t.common.close} onClose={() => setShowCreateModal(false)}>
           <form onSubmit={(e) => void handleCreateList(e)} className="space-y-4">            <div>
-              <label htmlFor="coll-title" className="block text-xs font-semibold text-ink mb-1.5">
-                {t.collections.listTitleLabel}
-              </label>
-              <input
+              <TextField
                 id="coll-title"
+                label={t.collections.listTitleLabel}
                 type="text"
                 required
                 autoFocus
@@ -281,37 +274,25 @@ export function CollectionsView({
                 value={listTitle}
                 onChange={(e) => setListTitle(e.target.value)}
                 placeholder={t.collections.listTitlePlaceholder}
-                className="w-full min-h-[44px] rounded-lg border border-hairline bg-canvas px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
               />
             </div>
             <div>
-              <label htmlFor="coll-desc" className="block text-xs font-semibold text-ink mb-1.5">
-                {t.collections.listDescLabel}
-              </label>
-              <input
+              <TextField
                 id="coll-desc"
+                label={t.collections.listDescLabel}
                 type="text"
                 maxLength={240}
                 value={listDesc}
                 onChange={(e) => setListDesc(e.target.value)}
-                className="w-full min-h-[44px] rounded-lg border border-hairline bg-canvas px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="min-h-[42px] rounded-lg border border-hairline bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
-              >
+              <Button variant="secondary" onClick={() => setShowCreateModal(false)}>
                 {t.common.cancel}
-              </button>
-              <button
-                type="submit"
-                disabled={busy}
-                className="min-h-[42px] rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
-              >
+              </Button>
+              <Button variant="primary" type="submit" disabled={busy}>
                 {t.common.save}
-              </button>
+              </Button>
             </div>
           </form>
         </Sheet>

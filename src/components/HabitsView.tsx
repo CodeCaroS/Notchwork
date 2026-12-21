@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Contrast, Pencil, Plus, Printer } from 'lucide-react';
-import { SegmentedControl } from '@codecaros/joinery-react';
+import { Button, SegmentedControl } from '@codecaros/joinery-react';
 import { addDaysISO, formatDateISO, parseDateISO, type HabitWithDetails, type Locale } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { YearGrid } from './YearGrid.tsx';
@@ -127,14 +127,10 @@ export function HabitsView({
             <Printer className="h-4 w-4" />
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenNewHabit}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover transition-colors whitespace-nowrap shrink-0"
-          >
+          <Button variant="primary" className="shrink-0" onClick={onOpenNewHabit}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>{t.habits.newHabit}</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -190,20 +186,12 @@ export function HabitsView({
             {t.habits.emptyText}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onOpenNewHabit}
-              className="min-h-[44px] rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:bg-accent-hover transition-colors"
-            >
+            <Button variant="primary" onClick={onOpenNewHabit}>
               {t.habits.newHabit}
-            </button>
-            <button
-              type="button"
-              onClick={() => void onCreateStarterHabits()}
-              className="min-h-[44px] rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-semibold text-ink hover:bg-surface-muted transition-colors"
-            >
+            </Button>
+            <Button variant="secondary" onClick={() => void onCreateStarterHabits()}>
               {t.today.createStarterHabits}
-            </button>
+            </Button>
           </div>
         </div>
       ) : viewMode === 'week' ? (
@@ -311,14 +299,15 @@ export function HabitsView({
                   )}
                 </div>
 
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="small"
+                  className="no-print shrink-0"
                   onClick={() => onOpenEditHabit(habit)}
-                  className="no-print inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted transition-colors whitespace-nowrap shrink-0"
                 >
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.common.edit}</span>
-                </button>
+                </Button>
               </div>
 
               <YearGrid

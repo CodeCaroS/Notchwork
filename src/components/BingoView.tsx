@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { ConfirmDialog } from '@codecaros/joinery-react';
+import { Button, Checkbox, ConfirmDialog, TextField } from '@codecaros/joinery-react';
 import { Sheet } from './Sheet.tsx';
 import {
   Check,
@@ -225,30 +225,17 @@ export function BingoView({
 
           {quickEdit ? (
             <>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void saveQuickEdit()}
-                className="min-h-[42px] rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60 transition-colors whitespace-nowrap"
-              >
+              <Button variant="primary" disabled={saving} onClick={() => void saveQuickEdit()}>
                 {t.bingo.doneEditing}
-              </button>
-              <button
-                type="button"
-                onClick={() => setQuickEdit(false)}
-                className="min-h-[42px] rounded-lg border border-hairline bg-surface px-3.5 py-2 text-sm font-semibold text-ink hover:bg-surface-muted transition-colors whitespace-nowrap"
-              >
+              </Button>
+              <Button variant="secondary" onClick={() => setQuickEdit(false)}>
                 {t.common.cancel}
-              </button>
+              </Button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={enterQuickEdit}
-              className="min-h-[42px] rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover transition-colors whitespace-nowrap"
-            >
+            <Button variant="primary" onClick={enterQuickEdit}>
               {t.bingo.quickEdit}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -275,19 +262,20 @@ export function BingoView({
         <span className="text-ink-muted">{t.bingo.clickHint}</span>
         <div className="flex flex-wrap items-center gap-2">
           {!hasAnyTitle && !quickEdit && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="small"
               disabled={saving}
               onClick={() => void onLoadStarters(year)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-accent/50 bg-accent/10 px-3 py-1.5 font-semibold text-accent hover:bg-accent hover:text-accent-ink transition-colors whitespace-nowrap"
             >
               <span>{t.bingo.loadIdeas}</span>
-            </button>
+            </Button>
           )}
           {hasAnyTitle && !quickEdit && (
             <>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="small"
                 onClick={() => {
                   const rows: string[] = [`## ${t.bingo.title} ${year}`, '', '| 1 | 2 | 3 | 4 | 5 |', '| --- | --- | --- | --- | --- |'];
                   for (let r = 0; r < 5; r++) {
@@ -304,36 +292,27 @@ export function BingoView({
                     .then(() => onNotify(t.common.copied))
                     .catch(() => onNotify(t.common.errorGeneric));
                 }}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 py-1.5 font-semibold text-ink hover:bg-surface-muted transition-colors whitespace-nowrap"
               >
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t.common.copyMarkdown}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 py-1.5 font-semibold text-ink hover:bg-surface-muted transition-colors whitespace-nowrap"
-              >
+              </Button>
+              <Button variant="secondary" size="small" onClick={() => window.print()}>
                 <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t.common.print}</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="secondary"
+                size="small"
                 disabled={saving}
                 onClick={() => void handleShuffle()}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 py-1.5 font-semibold text-ink hover:bg-surface-muted transition-colors whitespace-nowrap"
               >
                 <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t.bingo.shuffle}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowClearConfirm(true)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 py-1.5 font-semibold text-ink-muted hover:text-danger transition-colors whitespace-nowrap"
-              >
+              </Button>
+              <Button variant="danger" size="small" onClick={() => setShowClearConfirm(true)}>
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t.bingo.clearYear}</span>
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -464,103 +443,77 @@ export function BingoView({
         <Sheet id="bingo-cell" title={`${t.bingo.editModalTitle} #${editingCell.position + 1}`} closeLabel={t.common.close} onClose={() => setEditingCell(null)}>
           <form onSubmit={(e) => void handleSaveModal(e)} className="space-y-4">
             <div>
-              <label htmlFor="bingo-title" className="block text-xs font-semibold text-ink mb-1.5">
-                {t.bingo.fieldTitle}
-              </label>
-              <input
+              <TextField
                 id="bingo-title"
+                label={t.bingo.fieldTitle}
                 type="text"
                 maxLength={120}
                 value={editingCell.title}
                 onChange={(e) => setEditingCell({ ...editingCell, title: e.target.value })}
                 placeholder={t.bingo.emptyCellPlaceholder}
-                className="w-full min-h-[44px] rounded-lg border border-hairline bg-canvas px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
               />
             </div>
 
             <div>
-              <label htmlFor="bingo-note" className="block text-xs font-semibold text-ink mb-1.5">
-                {t.bingo.fieldNote}
-              </label>
-              <textarea
+              <TextField
                 id="bingo-note"
+                label={t.bingo.fieldNote}
+                multiline
                 rows={3}
                 maxLength={500}
                 value={editingCell.note ?? ''}
                 onChange={(e) => setEditingCell({ ...editingCell, note: e.target.value })}
-                className="w-full rounded-lg border border-hairline bg-canvas p-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
               />
             </div>
 
             <div className="space-y-2.5 pt-1">
-              <label className="flex items-center gap-3 text-sm text-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editingCell.completed || editingCell.isFree}
-                  disabled={editingCell.isFree}
-                  onChange={(e) =>
-                    setEditingCell({
+              <Checkbox
+                id="bingoview-check-1"
+                label={t.bingo.fieldCompleted}
+                checked={editingCell.completed || editingCell.isFree}
+                disabled={editingCell.isFree}
+                onChange={(checked) => setEditingCell({
                       ...editingCell,
-                      completed: e.target.checked,
-                      completedAt: e.target.checked
+                      completed: checked,
+                      completedAt: checked
                         ? editingCell.completedAt || formatDateISO(new Date())
                         : null,
-                    })
-                  }
-                  className="h-4 w-4 rounded accent-[var(--nw-accent)]"
-                />
-                <span>{t.bingo.fieldCompleted}</span>
-              </label>
+                    })}
+              />
 
               {editingCell.completed && !editingCell.isFree && (
                 <div>
-                  <label htmlFor="bingo-date" className="block text-xs font-semibold text-ink mb-1">
-                    {t.bingo.fieldCompletedDate}
-                  </label>
-                  <input
+                  <TextField
                     id="bingo-date"
+                    label={t.bingo.fieldCompletedDate}
                     type="date"
                     value={editingCell.completedAt ?? formatDateISO(new Date())}
                     onChange={(e) =>
                       setEditingCell({ ...editingCell, completedAt: e.target.value })
                     }
-                    className="min-h-[40px] rounded-lg border border-hairline bg-canvas px-3 text-xs font-mono text-ink"
                   />
                 </div>
               )}
 
-              <label className="flex items-center gap-3 text-sm text-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editingCell.isFree}
-                  onChange={(e) =>
-                    setEditingCell({
+              <Checkbox
+                id="bingoview-check-2"
+                label={t.bingo.fieldFree}
+                checked={editingCell.isFree}
+                onChange={(checked) => setEditingCell({
                       ...editingCell,
-                      isFree: e.target.checked,
-                      completed: e.target.checked ? true : editingCell.completed,
-                    })
-                  }
-                  className="h-4 w-4 rounded accent-[var(--nw-accent)]"
-                />
-                <span>{t.bingo.fieldFree}</span>
-              </label>
+                      isFree: checked,
+                      completed: checked ? true : editingCell.completed,
+                    })}
+              />
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditingCell(null)}
-                className="min-h-[42px] rounded-lg border border-hairline bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
-              >
+              <Button variant="secondary" onClick={() => setEditingCell(null)}>
                 {t.common.cancel}
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="min-h-[42px] rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
-              >
+              </Button>
+              <Button variant="primary" type="submit" disabled={saving}>
                 {t.common.save}
-              </button>
+              </Button>
             </div>
           </form>
         </Sheet>
