@@ -80,13 +80,13 @@ export function CollectionsView({
   };
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-4 border-b border-hairline pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-5 sm:space-y-8">
+      <div className="flex flex-col gap-3 border-b border-hairline pb-4 sm:gap-4 sm:pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
+          <h1 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight text-ink">
             {t.collections.title}
           </h1>
-          <p className="mt-1.5 text-sm text-ink-muted max-w-[60ch]">
+          <p className="mt-1.5 hidden text-sm text-ink-muted max-w-[60ch] sm:block">
             {t.collections.subtitle}
           </p>
         </div>

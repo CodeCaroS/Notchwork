@@ -102,10 +102,10 @@ export function MonthView({
   };
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-4 border-b border-hairline pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-5 sm:space-y-8">
+      <div className="flex flex-row items-end justify-between gap-3 border-b border-hairline pb-4 sm:gap-4 sm:pb-6">
         <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
+          <h1 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight text-ink">
             {monthLabel}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-ink-muted tabular-nums">
@@ -135,7 +135,7 @@ export function MonthView({
           <button
             type="button"
             onClick={() => onChangeMonth(todayISO.slice(0, 7))}
-            className="min-h-[42px] rounded-lg border border-hairline bg-surface px-3.5 text-sm font-semibold text-ink hover:bg-surface-muted transition-colors whitespace-nowrap"
+            className={`${monthKey === todayISO.slice(0, 7) ? 'hidden sm:inline-block' : ''} min-h-[42px] rounded-lg border border-hairline bg-surface px-3.5 text-sm font-semibold text-ink hover:bg-surface-muted transition-colors whitespace-nowrap`}
           >
             {t.common.today}
           </button>
@@ -217,7 +217,7 @@ export function MonthView({
         {/* Monthly log, task page: migration. Every open task gets a deliberate
             decision, as in the paper method: carry it over, schedule it into a
             later month, or strike it because it is not worth it any more. */}
-        <aside className="lg:col-span-5 space-y-6">
+        <aside className={`lg:col-span-5 space-y-6 ${openBacklog.length > 0 ? 'order-first lg:order-none' : ''}`}>
           <section
             className="nw-page nw-page-month rounded-xl border border-hairline bg-surface px-4 sm:px-5"
             data-grid={dotGrid ? 'on' : 'off'}

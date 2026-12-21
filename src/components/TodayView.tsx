@@ -358,7 +358,7 @@ export function TodayView({
             onClick={() => void handleCopyDayMarkdown()}
             title={t.common.copyMarkdown}
             aria-label={t.common.copyMarkdown}
-            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
+            className="hidden sm:inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
           >
             <Copy className="h-4 w-4" />
           </button>
@@ -367,7 +367,7 @@ export function TodayView({
             onClick={onOpenSearch}
             title={`${t.search.buttonLabel} (⌘K)`}
             aria-label={t.search.buttonLabel}
-            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
+            className="hidden sm:inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
           >
             <Search className="h-4 w-4" />
           </button>
@@ -406,9 +406,17 @@ export function TodayView({
             className="nw-page rounded-xl border border-hairline bg-surface"
             data-grid={dotGrid ? 'on' : 'off'}
           >
-            <p className="nw-line px-3 sm:px-4 font-bold text-ink tabular-nums">
-              <span>{pageHeading}</span>
-            </p>
+            <div className="nw-line justify-between px-3 sm:px-4">
+              <p className="m-0 font-bold text-ink tabular-nums">{pageHeading}</p>
+              <button
+                type="button"
+                onClick={() => void handleCopyDayMarkdown()}
+                aria-label={t.common.copyMarkdown}
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink sm:hidden"
+              >
+                <Copy className="h-4 w-4" />
+              </button>
+            </div>
 
             {loading ? (
               <div className="px-4 pb-6 space-y-3" aria-busy="true">
@@ -597,10 +605,19 @@ export function TodayView({
               </button>
             </form>
           </div>
-          <p className="text-[11px] font-mono text-ink-muted/85">{t.today.prefixHint}</p>
+          {/* Key: always visible on wide screens, folded away on phones. */}
+          <details className="sm:hidden text-xs text-ink-muted">
+            <summary className="min-h-[40px] flex items-center cursor-pointer font-semibold">{t.today.keyLabel}</summary>
+            <p className="font-mono">{t.today.prefixHint}</p>
+            <p className="font-mono leading-6">
+              {t.today.legendTask} · {t.today.legendDone} · {t.today.legendMigrated} · {t.today.legendEvent} ·{' '}
+              {t.today.legendNote} · {t.today.legendPriority}
+            </p>
+          </details>
+          <p className="hidden sm:block text-[11px] font-mono text-ink-muted/85">{t.today.prefixHint}</p>
 
           {/* Quiet Bullet Key */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted font-mono">
+          <div className="hidden sm:flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted font-mono">
             <span>{t.today.legendTask}</span>
             <span>{t.today.legendDone}</span>
             <span>{t.today.legendMigrated}</span>
