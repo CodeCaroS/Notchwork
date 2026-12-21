@@ -121,8 +121,9 @@ export function MonthView({
     <div className="space-y-5 sm:space-y-8">
       <div className="flex flex-row items-end justify-between gap-3 border-b border-hairline pb-4 sm:gap-4 sm:pb-6">
         <div>
-          <h1 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight text-ink">
-            {monthLabel}
+          <h1 className="nw-title m-0 text-ink">
+            <span className="nw-marked">{monthLabel.replace(/\s+\d{4}$/, '')}</span>
+            <span className="nw-title-date tabular-nums">{monthLabel.match(/\d{4}$/)?.[0]}</span>
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-ink-muted tabular-nums">
             <span>
@@ -169,7 +170,7 @@ export function MonthView({
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
         {/* Monthly log, calendar page: one line per day, like the paper method. */}
         <section
-          className="nw-page nw-page-month lg:col-span-7 rounded-xl border border-hairline bg-surface"
+          className="nw-page nw-page-month lg:col-span-7 rounded-xl"
           data-grid={dotGrid ? 'on' : 'off'}
           aria-label={t.month.calendarTitle}
         >
@@ -249,7 +250,7 @@ export function MonthView({
         <aside className="order-first lg:order-none lg:col-span-5 space-y-6">
           {openBacklog.length > 0 && (
             <section
-              className="nw-page nw-page-month rounded-xl border border-hairline bg-surface px-4 sm:px-5"
+              className="nw-page nw-page-month rounded-xl px-4 sm:px-5"
               data-grid={dotGrid ? 'on' : 'off'}
               aria-labelledby="migration-title"
             >
@@ -350,7 +351,7 @@ export function MonthView({
 
           {/* Monthly task page: what belongs to this month without a day yet. */}
           <section
-            className="nw-page nw-page-month rounded-xl border border-hairline bg-surface px-4 sm:px-5"
+            className="nw-page nw-page-month rounded-xl px-4 sm:px-5"
             data-grid={dotGrid ? 'on' : 'off'}
             aria-labelledby="month-tasks-title"
           >
@@ -425,7 +426,7 @@ export function MonthView({
       {/* Future Log: next 6 months strip */}
       {futureMonths.length > 0 && (
         <section
-          className="nw-page nw-page-month rounded-xl border border-hairline bg-surface px-4 sm:px-5"
+          className="nw-page nw-page-month rounded-xl px-4 sm:px-5"
           data-grid={dotGrid ? 'on' : 'off'}
         >
           <h2 className="nw-line m-0 text-base font-bold text-ink">{t.future.heading}</h2>

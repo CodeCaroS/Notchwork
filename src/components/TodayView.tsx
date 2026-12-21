@@ -29,6 +29,8 @@ import { ReflectionCard } from './ReflectionCard.tsx';
 
 interface TodayViewProps {
   locale: Locale;
+  /** First name for the greeting, if the account has one. */
+  firstName?: string | null;
   selectedDate: string;
   entries: JournalEntry[];
   habits: HabitWithDetails[];
@@ -71,6 +73,7 @@ function isLightColor(hex: string): boolean {
 
 export function TodayView({
   locale,
+  firstName,
   selectedDate,
   entries,
   habits,
@@ -115,15 +118,34 @@ export function TodayView({
     return arr;
   }, [selectedDate, locale]);
 
-  const displayHeadline = useMemo(() => {
+  // Title like a journal page: the weekday carries the pencil marker, the
+  // date follows. The year only shows when it is not the current one.
+  const headline = useMemo(() => {
     const dt = parseDateISO(selectedDate);
-    return dt.toLocaleDateString(locale === 'en' ? 'en-US' : 'de-DE', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
+    const tag = locale === 'en' ? 'en-US' : 'de-DE';
+    const sameYear = dt.getFullYear() === new Date().getFullYear();
+    return {
+      weekday: dt.toLocaleDateString(tag, { weekday: 'long' }),
+      date: dt.toLocaleDateString(tag, {
+        day: 'numeric',
+        month: 'long',
+        ...(sameYear ? {} : { year: 'numeric' }),
+      }),
+    };
   }, [selectedDate, locale]);
+
+  // One warm line under the title: a greeting for today, the relative day otherwise.
+  const greeting = useMemo(() => {
+    const name = firstName ? `, ${firstName}` : '';
+    if (selectedDate === todayISO) {
+      const hour = new Date().getHours();
+      const g = hour < 11 ? t.today.greetMorning : hour < 17 ? t.today.greetDay : t.today.greetEvening;
+      return `${g}${name}`;
+    }
+    if (selectedDate === addDaysISO(todayISO, -1)) return t.today.lookBackYesterday;
+    if (selectedDate === addDaysISO(todayISO, 1)) return t.today.lookAheadTomorrow;
+    return selectedDate < todayISO ? t.today.lookBack : t.today.lookAhead;
+  }, [firstName, selectedDate, todayISO, t]);
 
   const openTasks = entries.filter((e) => e.type === 'task' && e.status === 'open').length;
   const doneTasks = entries.filter((e) => e.type === 'task' && e.status === 'done').length;
@@ -252,20 +274,13 @@ export function TodayView({
   return (
     <div className="space-y-4 sm:space-y-8">
       {/* Date header & navigation */}
-      <div className="flex flex-col gap-3 border-b border-hairline pb-4 sm:gap-4 sm:pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-mono text-ink-muted tabular-nums">
-            {selectedDate === todayISO
-              ? t.common.today
-              : selectedDate === addDaysISO(todayISO, -1)
-                ? t.common.yesterday
-                : selectedDate === addDaysISO(todayISO, 1)
-                  ? t.common.tomorrow
-                  : selectedDate}
-          </p>
-          <h1 className="mt-1 font-display text-2xl sm:text-4xl font-semibold tracking-tight text-ink">
-            {displayHeadline}
+          <h1 className="nw-title m-0 text-ink">
+            <span className="nw-marked">{headline.weekday}</span>
+            <span className="nw-title-date">{headline.date}</span>
           </h1>
+          <p className="mt-1 text-sm text-ink-muted">{greeting}</p>
           <div className="mt-2 flex items-center gap-3 sm:mt-2.5 sm:gap-4">
             {totalUnits > 0 && (
               <svg
@@ -380,19 +395,24 @@ export function TodayView({
       <div className="grid grid-cols-7 gap-1 sm:hidden">
         {weekStrip.map((d) => {
           const active = d.iso === selectedDate;
+          const isToday = d.iso === todayISO;
           return (
             <button
               key={d.iso}
               type="button"
               onClick={() => onChangeDate(d.iso)}
-              className={`flex min-h-[54px] flex-col items-center justify-center rounded-lg border text-xs transition-colors ${
-                active
-                  ? 'border-accent bg-accent text-accent-ink font-semibold'
-                  : 'border-hairline bg-surface text-ink-muted hover:text-ink'
+              aria-current={isToday ? 'date' : undefined}
+              aria-pressed={active}
+              className={`flex min-h-[54px] flex-col items-center justify-center rounded-lg text-xs transition-colors ${
+                active ? 'bg-accent text-accent-ink font-semibold' : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
               }`}
             >
               <span className="text-[11px]">{d.weekday}</span>
-              <span className="font-mono tabular-nums text-sm">{d.dayNum}</span>
+              <span
+                className={`tabular-nums text-base font-semibold ${isToday && !active ? 'nw-marked text-ink' : ''}`}
+              >
+                {d.dayNum}
+              </span>
             </button>
           );
         })}
@@ -405,7 +425,7 @@ export function TodayView({
           {/* The daily log as a notebook page: entries are lines on the dot grid,
               signifiers sit in their own column, and the next line is where you write. */}
           <div
-            className="nw-page rounded-xl border border-hairline bg-surface"
+            className="nw-page rounded-xl"
             data-grid={dotGrid ? 'on' : 'off'}
           >
             <div className="nw-line justify-between px-3 sm:px-4">
@@ -658,7 +678,7 @@ export function TodayView({
           </div>
 
           {activeHabits.length === 0 ? (
-            <div className="rounded-xl border border-hairline bg-surface p-6 space-y-4">
+            <div className="space-y-4 py-2">
               <p className="text-sm text-ink-muted">{t.today.habitsEmpty}</p>
               <div className="flex flex-wrap gap-2">
                 <Button variant="primary" onClick={() => void onCreateStarterHabits()}>
@@ -670,7 +690,7 @@ export function TodayView({
               </div>
             </div>
           ) : (
-            <div className="rounded-xl border border-hairline bg-surface divide-y divide-hairline">
+            <div className="divide-y divide-hairline border-y border-hairline">
               {activeHabits.map((habit) => {
                 const todayLog = habit.logs.find((l) => l.logDate === selectedDate);
                 const selectedLevelId = todayLog?.levelId ?? null;

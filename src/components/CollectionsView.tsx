@@ -85,8 +85,8 @@ export function CollectionsView({
     <div className="space-y-5 sm:space-y-8">
       <div className="flex flex-col gap-3 border-b border-hairline pb-4 sm:gap-4 sm:pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight text-ink">
-            {t.collections.title}
+          <h1 className="nw-title m-0 text-ink">
+            <span className="nw-marked">{t.collections.title}</span>
           </h1>
           <p className="mt-1.5 hidden text-sm text-ink-muted max-w-[60ch] sm:block">
             {t.collections.subtitle}

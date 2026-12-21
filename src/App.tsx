@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { changeView } from '@codecaros/joinery-core/behaviors/view.js';
 import { CalendarDays, CheckSquare, Grid3X3, LayoutGrid, ListTodo, Search, Settings } from 'lucide-react';
 import { AppBar, BottomBar, Button, Toast, UndoToast } from '@codecaros/joinery-react';
 import { authFetch } from './lib/api.ts';
@@ -119,22 +121,48 @@ export default function App() {
   const [highContrastSymbols, setHighContrastSymbols] = useState(false);
 
   const [activeTab, setActiveTabState] = useState<ActiveTab>(() => tabFromHash() ?? 'today');
-  const setActiveTab = useCallback((tab: ActiveTab) => {
-    setActiveTabState(tab);
-    if (window.location.hash !== `#${tab}`) {
-      window.history.pushState(null, '', `#${tab}`);
-    }
+  // Switching tabs slides like turning to another section of the journal:
+  // tabs further right come in from the right (joinery changeView).
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const goToTab = useCallback((tab: ActiveTab) => {
+    const from = TABS.indexOf(activeTabRef.current);
+    const to = TABS.indexOf(tab);
+    if (from === to) return;
+    void changeView(() => flushSync(() => setActiveTabState(tab)), {
+      direction: to > from ? 'forward' : 'back',
+    });
   }, []);
+  const setActiveTab = useCallback(
+    (tab: ActiveTab) => {
+      goToTab(tab);
+      if (window.location.hash !== `#${tab}`) {
+        window.history.pushState(null, '', `#${tab}`);
+      }
+    },
+    [goToTab],
+  );
   useEffect(() => {
-    const onHash = () => setActiveTabState(tabFromHash() ?? 'today');
+    const onHash = () => goToTab(tabFromHash() ?? 'today');
     window.addEventListener('hashchange', onHash);
     window.addEventListener('popstate', onHash);
     return () => {
       window.removeEventListener('hashchange', onHash);
       window.removeEventListener('popstate', onHash);
     };
+  }, [goToTab]);
+  const [selectedDate, setSelectedDateState] = useState<string>(() => formatDateISO(new Date()));
+  // Turning the page to another day slides forward or back, like leafing through the journal.
+  const selectedDateRef = useRef(selectedDate);
+  selectedDateRef.current = selectedDate;
+  const setSelectedDate = useCallback((next: string | ((current: string) => string)) => {
+    const current = selectedDateRef.current;
+    const target = typeof next === 'function' ? next(current) : next;
+    if (target === current) return;
+    void changeView(() => flushSync(() => setSelectedDateState(target)), {
+      direction: target > current ? 'forward' : 'back',
+    });
   }, []);
-  const [selectedDate, setSelectedDate] = useState<string>(() => formatDateISO(new Date()));
   const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getMonthKey(formatDateISO(new Date())));
 
@@ -1072,6 +1100,7 @@ export default function App() {
         {activeTab === 'today' && (
           <TodayView
             locale={locale}
+            firstName={profile?.displayName?.split(' ')[0] ?? null}
             selectedDate={selectedDate}
             entries={dayEntries}
             habits={habits}

@@ -78,7 +78,7 @@ export function ReflectionCard({ date, locale }: ReflectionCardProps) {
 
   return (
     <section
-      className="nw-page rounded-xl border border-hairline bg-surface px-3 sm:px-4"
+      className="nw-page rounded-xl px-3 sm:px-4"
       data-grid={dotGrid ? 'on' : 'off'}
       aria-labelledby="reflection-title"
       aria-busy={state === 'loading' || state === 'saving' || undefined}

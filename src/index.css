@@ -10,7 +10,8 @@
 @theme {
   --font-display: var(--jn-font-sans);
   --font-sans: var(--jn-font-sans);
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* pencil: no monospace in the interface. Numbers line up with tabular figures. */
+  --font-mono: var(--jn-font-sans);
 
   --color-canvas: var(--jn-color-paper);
   --color-surface: var(--jn-color-paper);
@@ -87,10 +88,39 @@
 
 .jn-dialog.nw-sheet-wide:not(.jn-sheet) { width: min(42rem, calc(100vw - 2rem)); max-height: 85dvh; overflow-y: auto; }
 
+/* The journal's signature: the salmon pencil mark as a highlighter stroke
+   behind the lower half of a word (today's weekday, the current day). */
+.nw-marked {
+  box-shadow: inset 0 -0.6em 0 var(--jn-color-marker);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  padding-inline: 0.08em;
+}
+
+/* The name in the app bar wears the same pencil mark. */
+.nw-appbar .jn-appbar__home { color: var(--jn-color-ink); }
+.nw-appbar .jn-appbar__title { box-shadow: inset 0 -0.55em 0 var(--jn-color-marker); padding-inline: 0.08em; }
+
+/* Page title: heavy weekday, the date beside it in regular weight. */
+.nw-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--jn-space-2);
+  font-size: var(--jn-text-xl);
+  font-weight: var(--jn-weight-heavy);
+  line-height: 1.1;
+}
+.nw-title-date { font-weight: var(--jn-weight-regular); color: var(--jn-color-quiet); }
+.font-mono { font-variant-numeric: tabular-nums; }
+
 /* Notebook page: a 24 px dot grid (joinery's space-4), lines two grid steps high,
    so every entry sits on the dots like in a paper bullet journal. */
 .nw-page {
   --nw-grid: 24px;
+  /* The notebook sheet: recessed soft paper with dots, no frame around it. */
+  background-color: var(--jn-color-soft);
+  border-radius: var(--jn-radius-l);
   background-image: radial-gradient(circle, var(--nw-dot) 1.2px, transparent 1.4px);
   background-size: var(--nw-grid) var(--nw-grid);
   background-position: calc(var(--nw-grid) / 2) calc(var(--nw-grid) / 2);

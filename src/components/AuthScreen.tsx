@@ -63,7 +63,7 @@ export function AuthScreen({
       {/* Clean 3-zone top bar */}
       <header className="sticky top-0 z-30 border-b border-hairline bg-canvas/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
-          <span className="font-display text-xl font-semibold tracking-tight text-ink whitespace-nowrap shrink-0">
+          <span className="font-display text-xl font-semibold text-ink whitespace-nowrap shrink-0">
             {t.brand}
           </span>
 
@@ -126,7 +126,7 @@ export function AuthScreen({
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch">
           {/* Left column: Headline + Sign-In */}
           <div className="lg:col-span-6 flex flex-col justify-center">
-            <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight text-ink leading-[1.12]">
+            <h1 className="font-display text-4xl sm:text-5xl font-semibold text-ink leading-[1.12]">
               {t.auth.headline}
             </h1>
             <p className="mt-5 text-base text-ink-muted leading-relaxed max-w-[54ch]">
