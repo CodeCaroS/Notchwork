@@ -432,6 +432,8 @@ export function TodayView({
                     entry.type === 'task' && (entry.status === 'migrated' || entry.status === 'scheduled');
                   const isCancelled = entry.type === 'task' && entry.status === 'cancelled';
                   const isEditing = editingId === entry.id;
+                  // Negative ids: typed offline, not on the server yet.
+                  const isPending = entry.id < 0;
 
                   return (
                     <li
@@ -447,7 +449,7 @@ export function TodayView({
                       <button
                         type="button"
                         onClick={() => handleCycleStatus(entry)}
-                        disabled={entry.type !== 'task'}
+                        disabled={entry.type !== 'task' || isPending}
                         title={entry.type === 'task' ? t.today.cycleHint : undefined}
                         className={`nw-bullet ${
                           entry.type === 'task' ? 'hover:bg-surface-muted cursor-pointer' : 'cursor-default'
@@ -504,11 +506,16 @@ export function TodayView({
                             }`}
                           >
                             {entry.content}
+                            {isPending && (
+                              <span className="ml-2 align-middle font-mono text-[11px] text-ink-muted">
+                                ({t.common.pendingSync})
+                              </span>
+                            )}
                           </p>
                         )}
                       </div>
 
-                      {!isEditing && (
+                      {!isEditing && !isPending && (
                         <div
                           className={`items-center gap-0.5 shrink-0 self-center sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity ${
                             activeLineId === entry.id ? 'flex' : 'hidden'

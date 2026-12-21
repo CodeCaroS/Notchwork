@@ -48,6 +48,25 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,jpg}'],
           navigateFallbackDenylist: [/^\/api\//],
+          // Journal reads: network first, the last answer when offline. Kept in
+          // this browser only and deleted on sign-out (see forgetLocalData).
+          runtimeCaching: [
+            {
+              urlPattern: ({ url, request, sameOrigin }) =>
+                sameOrigin &&
+                request.method === 'GET' &&
+                url.pathname.startsWith('/api/') &&
+                !url.pathname.startsWith('/api/auth') &&
+                !url.pathname.startsWith('/api/export'),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'notchwork-api',
+                networkTimeoutSeconds: 4,
+                expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 14 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+          ],
         },
         devOptions: {
           enabled: true,
