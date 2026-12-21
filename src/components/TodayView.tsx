@@ -591,6 +591,7 @@ export function TodayView({
                 <BulletSymbol type={effectiveType} status="open" />
               </button>
               <input
+                id="nw-new-line"
                 ref={inputRef}
                 type="text"
                 aria-label={t.today.quickAddPlaceholder}

@@ -23,6 +23,16 @@ declare module '@codecaros/joinery-react' {
     },
   ): JSX.Element;
 
+  export function Dialog(props: {
+    id: string;
+    title: ReactNode;
+    open?: boolean;
+    onClose?: () => void;
+    actions?: ReactNode;
+    className?: string;
+    children?: ReactNode;
+  }): JSX.Element;
+
   export function StatusMessage(props: {
     tone?: 'info' | 'ok' | 'error';
     className?: string;
