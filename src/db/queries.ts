@@ -111,13 +111,17 @@ export async function listEntriesForDate(userId: number, entryDate: string) {
         type: entries.type,
         status: entries.status,
         priority: entries.priority,
+        monthOnly: entries.monthOnly,
         content: entries.content,
         sortOrder: entries.sortOrder,
         createdAt: entries.createdAt,
         updatedAt: entries.updatedAt,
       })
       .from(entries)
-      .where(and(eq(entries.userId, userId), eq(entries.entryDate, entryDate)))
+      // Future-log entries belong to their month, not to the 1st.
+      .where(
+        and(eq(entries.userId, userId), eq(entries.entryDate, entryDate), eq(entries.monthOnly, false)),
+      )
       .orderBy(asc(entries.sortOrder), asc(entries.id));
   } catch (error) {
     wrapDbError('listEntriesForDate', error);
@@ -135,6 +139,7 @@ export async function listEntriesForMonth(userId: number, monthKey: string) {
         type: entries.type,
         status: entries.status,
         priority: entries.priority,
+        monthOnly: entries.monthOnly,
         content: entries.content,
         sortOrder: entries.sortOrder,
         createdAt: entries.createdAt,
@@ -163,6 +168,7 @@ export async function listOpenTasksBefore(userId: number, beforeDate: string) {
         type: entries.type,
         status: entries.status,
         priority: entries.priority,
+        monthOnly: entries.monthOnly,
         content: entries.content,
         sortOrder: entries.sortOrder,
         createdAt: entries.createdAt,
@@ -190,6 +196,7 @@ export async function createEntry(
     type: EntryType;
     content: string;
     priority?: boolean;
+    monthOnly?: boolean;
   },
 ) {
   try {
@@ -201,6 +208,7 @@ export async function createEntry(
         type: input.type,
         status: 'open',
         priority: Boolean(input.priority),
+        monthOnly: Boolean(input.monthOnly),
         content: input.content,
       })
       .returning({
@@ -209,6 +217,7 @@ export async function createEntry(
         type: entries.type,
         status: entries.status,
         priority: entries.priority,
+        monthOnly: entries.monthOnly,
         content: entries.content,
         sortOrder: entries.sortOrder,
         createdAt: entries.createdAt,
@@ -229,6 +238,7 @@ export async function updateEntry(
     type?: EntryType;
     priority?: boolean;
     entryDate?: string;
+    monthOnly?: boolean;
   },
 ) {
   try {
@@ -238,6 +248,7 @@ export async function updateEntry(
     if (patch.type !== undefined) updateSet.type = patch.type;
     if (patch.priority !== undefined) updateSet.priority = patch.priority;
     if (patch.entryDate !== undefined) updateSet.entryDate = patch.entryDate;
+    if (patch.monthOnly !== undefined) updateSet.monthOnly = patch.monthOnly;
 
     const [updated] = await db
       .update(entries)
@@ -249,6 +260,7 @@ export async function updateEntry(
         type: entries.type,
         status: entries.status,
         priority: entries.priority,
+        monthOnly: entries.monthOnly,
         content: entries.content,
         sortOrder: entries.sortOrder,
         createdAt: entries.createdAt,
@@ -314,6 +326,8 @@ export async function migrateTasksBulk(
             type: 'task',
             status: 'open',
             priority: task.priority,
+            // Scheduled tasks go to the future log: the month, no day yet.
+            monthOnly: markAs === 'scheduled',
             content: task.content,
           })),
         )
@@ -323,6 +337,7 @@ export async function migrateTasksBulk(
           type: entries.type,
           status: entries.status,
           priority: entries.priority,
+        monthOnly: entries.monthOnly,
           content: entries.content,
           sortOrder: entries.sortOrder,
           createdAt: entries.createdAt,
@@ -672,6 +687,7 @@ export async function getAllUserDataForExport(userId: number) {
         type: entries.type,
         status: entries.status,
         priority: entries.priority,
+        monthOnly: entries.monthOnly,
         content: entries.content,
         createdAt: entries.createdAt,
         updatedAt: entries.updatedAt,
@@ -1456,9 +1472,13 @@ export async function getFutureMonthCounts(userId: number, startMonthKey: string
 
     const rows = await db
       .select({
+        id: entries.id,
         entryDate: entries.entryDate,
         type: entries.type,
         status: entries.status,
+        priority: entries.priority,
+        content: entries.content,
+        monthOnly: entries.monthOnly,
       })
       .from(entries)
       .where(
@@ -1467,7 +1487,8 @@ export async function getFutureMonthCounts(userId: number, startMonthKey: string
           gte(entries.entryDate, startDate),
           lte(entries.entryDate, endDate),
         ),
-      );
+      )
+      .orderBy(asc(entries.entryDate), asc(entries.id));
 
     const summary = new Map<string, { total: number; openTasks: number }>();
     for (const mk of months) summary.set(mk, { total: 0, openTasks: 0 });
@@ -1484,6 +1505,25 @@ export async function getFutureMonthCounts(userId: number, startMonthKey: string
       monthKey,
       total: summary.get(monthKey)?.total ?? 0,
       openTasks: summary.get(monthKey)?.openTasks ?? 0,
+      // What the future log page lists: month entries plus dated events.
+      items: rows
+        .filter(
+          (r) =>
+            r.entryDate.startsWith(monthKey) &&
+            r.status !== 'cancelled' &&
+            r.status !== 'migrated' &&
+            r.status !== 'scheduled' &&
+            (r.monthOnly || r.type === 'event'),
+        )
+        .map((r) => ({
+          id: r.id,
+          entryDate: r.entryDate,
+          type: r.type,
+          status: r.status,
+          priority: r.priority,
+          content: r.content,
+          monthOnly: r.monthOnly,
+        })),
     }));
   } catch (error) {
     wrapDbError('getFutureMonthCounts', error);

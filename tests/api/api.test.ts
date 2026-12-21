@@ -191,8 +191,9 @@ describe.skipIf(!run)('API', () => {
 
     const old = (await (await api('/api/entries?date=2026-11-03', cookie)).json()).entries;
     expect(old.map((e: { status: string }) => e.status).sort()).toEqual(['migrated', 'scheduled']);
-    const march = (await (await api('/api/entries?date=2027-03-01', cookie)).json()).entries;
-    expect(march).toEqual([expect.objectContaining({ content: 'Fahrrad', status: 'open' })]);
+    // The scheduled copy sits in the future log for March, without a day.
+    const march = (await (await api('/api/entries?month=2027-03', cookie)).json()).entries;
+    expect(march).toEqual([expect.objectContaining({ content: 'Fahrrad', status: 'open', monthOnly: true })]);
   });
 
   it('saves the morning and evening reflection per day', async () => {
@@ -216,6 +217,31 @@ describe.skipIf(!run)('API', () => {
 
     const md = await (await api('/api/export?format=markdown', cookie)).text();
     expect(md).toContain('Ruhiger Tag');
+  });
+
+  it('keeps future-log entries in their month until they get a day', async () => {
+    const { cookie } = await signIn('nora@example.com');
+    const created = await api('/api/entries', cookie, {
+      method: 'POST',
+      body: JSON.stringify({ entryDate: '2027-03-01', type: 'task', content: 'Reifen wechseln', monthOnly: true }),
+    });
+    expect(created.status).toBe(201);
+    const { entry } = await created.json();
+    expect(entry.monthOnly).toBe(true);
+
+    const day = (await (await api('/api/entries?date=2027-03-01', cookie)).json()).entries;
+    expect(day).toHaveLength(0);
+    const future = (await (await api('/api/future?start=2027-01', cookie)).json()).months;
+    const march = future.find((m: { monthKey: string }) => m.monthKey === '2027-03');
+    expect(march.items).toEqual([expect.objectContaining({ content: 'Reifen wechseln', monthOnly: true })]);
+
+    const placed = await api(`/api/entries/${entry.id}`, cookie, {
+      method: 'PATCH',
+      body: JSON.stringify({ entryDate: '2027-03-14', monthOnly: false }),
+    });
+    expect(placed.status).toBe(200);
+    const onDay = (await (await api('/api/entries?date=2027-03-14', cookie)).json()).entries;
+    expect(onDay).toEqual([expect.objectContaining({ content: 'Reifen wechseln', monthOnly: false })]);
   });
 
   it('validates entry input', async () => {
