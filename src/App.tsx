@@ -310,15 +310,27 @@ export default function App() {
     }
   }, [t.common.errorGeneric]);
 
+  // Only the newest day load may write its result. Without this, a slower answer
+  // for an earlier day (say today) lands after the one for the day now open and
+  // shows today's entries on that day.
+  const dayLoadSeq = useRef(0);
   const loadDayEntries = useCallback(
     async (dateISO: string) => {
+      const seq = ++dayLoadSeq.current;
+      const isCurrent = () => seq === dayLoadSeq.current;
       setLoadingDay(true);
       try {
         const res = await authFetch(`/api/entries?date=${encodeURIComponent(dateISO)}`);
         if (!res.ok) throw new Error('Failed to fetch entries');
         const data = (await res.json()) as { entries: JournalEntry[] };
-        setDayEntries([...data.entries, ...pendingEntriesFor(dateISO)]);
+        if (!isCurrent()) return;
+        // Belt and braces: never show entries that belong to another day.
+        setDayEntries([
+          ...data.entries.filter((e) => e.entryDate === dateISO),
+          ...pendingEntriesFor(dateISO),
+        ]);
       } catch (err) {
+        if (!isCurrent()) return;
         console.error(err);
         if (isNetworkError(err)) {
           setDayEntries(pendingEntriesFor(dateISO));
@@ -326,7 +338,7 @@ export default function App() {
           setBannerError(t.common.errorGeneric);
         }
       } finally {
-        setLoadingDay(false);
+        if (isCurrent()) setLoadingDay(false);
       }
     },
     [t.common.errorGeneric],
