@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarDays, CheckSquare, Grid3X3, LayoutGrid, ListTodo, Search, Settings } from 'lucide-react';
+import { AppBar, BottomBar, Button, Toast, UndoToast } from '@codecaros/joinery-react';
 import { authFetch } from './lib/api.ts';
 import { authClient, logOut } from './lib/auth-client.ts';
 import type {
@@ -77,6 +78,12 @@ async function forgetLocalData() {
 }
 
 type ActiveTab = 'today' | 'habits' | 'month' | 'bingo' | 'collections' | 'account';
+const TABS: ActiveTab[] = ['today', 'habits', 'month', 'bingo', 'collections', 'account'];
+
+function tabFromHash(): ActiveTab | null {
+  const tab = window.location.hash.slice(1) as ActiveTab;
+  return TABS.includes(tab) ? tab : null;
+}
 
 const LOCALE_KEY = 'notchwork_locale';
 const THEME_KEY = 'notchwork_theme';
@@ -111,7 +118,22 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(readStoredTheme);
   const [highContrastSymbols, setHighContrastSymbols] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('today');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>(() => tabFromHash() ?? 'today');
+  const setActiveTab = useCallback((tab: ActiveTab) => {
+    setActiveTabState(tab);
+    if (window.location.hash !== `#${tab}`) {
+      window.history.pushState(null, '', `#${tab}`);
+    }
+  }, []);
+  useEffect(() => {
+    const onHash = () => setActiveTabState(tabFromHash() ?? 'today');
+    window.addEventListener('hashchange', onHash);
+    window.addEventListener('popstate', onHash);
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+      window.removeEventListener('popstate', onHash);
+    };
+  }, []);
   const [selectedDate, setSelectedDate] = useState<string>(() => formatDateISO(new Date()));
   const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getMonthKey(formatDateISO(new Date())));
@@ -131,11 +153,11 @@ export default function App() {
   const [loadingCollections, setLoadingCollections] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [toast, setToast] = useState<{
+    id: number;
     text: string;
     actionLabel?: string;
     onAction?: () => void;
   } | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
 
   const [editingHabit, setEditingHabit] = useState<HabitWithDetails | null | undefined>(undefined);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -143,34 +165,19 @@ export default function App() {
 
   const t = getTranslations(locale);
 
+  // One toast at a time, shown with joinery's Toast, or UndoToast when it
+  // offers an action. A new message replaces the old one and restarts the time.
   const showToast = useCallback(
     (msg: string, action?: { label: string; onClick: () => void }) => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
       setToast({
+        id: Date.now(),
         text: msg,
         actionLabel: action?.label,
         onAction: action?.onClick,
       });
-      toastTimerRef.current = window.setTimeout(
-        () => {
-          setToast(null);
-          toastTimerRef.current = null;
-        },
-        action ? 4500 : 2800,
-      );
     },
     [],
   );
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-    };
-  }, []);
 
   // Keyboard: Cmd/Ctrl+K search, plus a few single keys for rapid logging
   // (never while typing in a field). ? lists them.
@@ -1011,61 +1018,41 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
-      {/* Clean 3-zone top bar */}
-      <header className="sticky top-0 z-30 border-b border-hairline bg-canvas/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 sm:h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
-          <button
-            type="button"
-            onClick={() => setActiveTab('today')}
-            className="font-display text-xl font-semibold tracking-tight text-ink whitespace-nowrap shrink-0"
+      <div className="sticky top-0 z-30 bg-canvas/95 backdrop-blur-sm no-print">
+        <AppBar
+          className="nw-appbar mx-auto max-w-6xl px-4 sm:px-6 lg:px-8"
+          title={t.brand}
+          home="#today"
+          navLabel={t.nav.label}
+          skipLabel={t.nav.skip}
+          items={navItems.map((item) => ({
+            href: `#${item.id}`,
+            label: item.label,
+            current: activeTab === item.id,
+          }))}
+        >
+          <Button
+            variant="quiet"
+            size="small"
+            className="jn-compact-only"
+            onClick={() => setSearchOpen(true)}
+            aria-label={t.search.buttonLabel}
           >
-            {t.brand}
-          </button>
-
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`py-1 transition-colors whitespace-nowrap shrink-0 border-b-2 ${
-                  activeTab === item.id
-                    ? 'border-accent text-ink font-semibold'
-                    : 'border-transparent text-ink-muted hover:text-ink'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label={t.search.buttonLabel}
-              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink sm:hidden"
-            >
-              <Search className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('account')}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'account'
-                  ? 'bg-accent text-accent-ink'
-                  : 'border border-hairline bg-surface text-ink hover:bg-surface-muted'
-              }`}
-            >
-              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t.nav.account}</span>
-            </button>
-          </div>
-        </div>
-      </header>
+            <Search className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <a
+            href="#account"
+            className="jn-button jn-button--secondary jn-button--small"
+            aria-current={activeTab === 'account' ? 'page' : undefined}
+          >
+            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t.nav.account}</span>
+          </a>
+        </AppBar>
+      </div>
 
       {/* Main content */}
-      <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-6 pb-24 sm:px-6 sm:py-8 md:pb-12 lg:px-8">
+      <main id="main" tabIndex={-1} className="flex-1 mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 md:pb-12 lg:px-8">
         {bannerError && (
           <div
             role="alert"
@@ -1235,31 +1222,19 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Mobile bottom thumb-zone tab bar */}
-      <nav
-        aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 border-t border-hairline bg-canvas/95 backdrop-blur-md md:hidden pb-[env(safe-area-inset-bottom)]"
-      >
-        <div className="grid h-[60px] grid-cols-5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors ${
-                  active ? 'text-accent font-semibold' : 'text-ink-muted'
-                }`}
-              >
-                <Icon className="h-5 w-5" aria-hidden="true" />
-                <span className="truncate max-w-[66px]">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      <BottomBar
+        className="jn-compact-only no-print z-30"
+        label={t.nav.label}
+        items={navItems.map((item) => {
+          const Icon = item.icon;
+          return {
+            href: `#${item.id}`,
+            label: item.label,
+            icon: <Icon className="h-5 w-5" />,
+            current: activeTab === item.id,
+          };
+        })}
+      />
 
       {/* Modals */}
       {editingHabit !== undefined && (
@@ -1306,31 +1281,27 @@ export default function App() {
       <ShortcutsDialog locale={locale} open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       {legalDoc && <LegalModal locale={locale} doc={legalDoc} onClose={() => setLegalDoc(null)} />}
 
-      {toast && (
-        <div
-          role="status"
-          className="no-print animate-stamp fixed bottom-20 right-4 z-50 md:bottom-6 inline-flex items-center gap-3 rounded-lg border border-hairline bg-ink px-4 py-2.5 text-xs font-semibold text-canvas shadow-lg"
-        >
-          <span>{toast.text}</span>
-          {toast.actionLabel && toast.onAction && (
-            <button
-              type="button"
-              onClick={() => {
-                const action = toast.onAction;
-                if (toastTimerRef.current !== null) {
-                  window.clearTimeout(toastTimerRef.current);
-                  toastTimerRef.current = null;
-                }
-                setToast(null);
-                action?.();
-              }}
-              className="rounded border border-canvas/30 px-2 py-0.5 text-[11px] font-semibold text-canvas hover:bg-canvas/15 transition-colors whitespace-nowrap"
-            >
-              {toast.actionLabel}
-            </button>
-          )}
-        </div>
-      )}
+      <Toast
+        key={`toast-${toast?.id ?? 0}`}
+        className="no-print"
+        open={Boolean(toast && !toast.onAction)}
+        message={toast?.text}
+        duration={2800}
+        onExpire={() => setToast(null)}
+      />
+      <UndoToast
+        key={`undo-${toast?.id ?? 0}`}
+        className="no-print"
+        open={Boolean(toast?.onAction)}
+        message={toast?.text}
+        undoLabel={toast?.actionLabel}
+        onUndo={() => {
+          const action = toast?.onAction;
+          setToast(null);
+          action?.();
+        }}
+        onExpire={() => setToast(null)}
+      />
 
       <OfflineIndicator locale={locale} pending={outboxCount} />
     </div>

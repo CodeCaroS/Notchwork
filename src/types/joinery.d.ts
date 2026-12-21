@@ -72,6 +72,40 @@ declare module '@codecaros/joinery-react' {
     children?: ReactNode;
   }): JSX.Element;
 
+  type NavItem = { href: string; label: ReactNode; icon?: ReactNode; current?: boolean };
+
+  export function AppBar(props: {
+    title: ReactNode;
+    home?: string;
+    logo?: ReactNode;
+    items?: NavItem[];
+    navLabel?: string;
+    skipTo?: string | null;
+    skipLabel?: string;
+    className?: string;
+    children?: ReactNode;
+  }): JSX.Element;
+
+  export function BottomBar(props: { label: string; items: NavItem[]; className?: string }): JSX.Element;
+
+  export function Toast(props: {
+    open?: boolean;
+    message?: ReactNode;
+    duration?: number;
+    onExpire?: () => void;
+    className?: string;
+  }): JSX.Element;
+
+  export function UndoToast(props: {
+    open?: boolean;
+    message?: ReactNode;
+    undoLabel?: string;
+    duration?: number;
+    onUndo?: () => void;
+    onExpire?: () => void;
+    className?: string;
+  }): JSX.Element;
+
   export function StatusMessage(props: {
     tone?: 'info' | 'ok' | 'error';
     className?: string;

@@ -126,7 +126,7 @@ export function SearchModal({
     ];
     const q = query.trim().toLowerCase();
     if (!q) return all;
-    return all.filter((a) => a.label.toLowerCase().includes(q));
+    return all.filter((a) => a.label.replace(/\u00AD/g, '').toLowerCase().includes(q));
   }, [
     t,
     theme,

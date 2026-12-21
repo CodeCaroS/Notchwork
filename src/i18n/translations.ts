@@ -5,11 +5,13 @@ export const translations = {
     brand: 'Notchwork',
     nav: {
       today: 'Heute',
-      habits: 'Gewohnheiten',
+      habits: 'Gewohn\u00ADheiten',
       month: 'Monat',
       bingo: 'Bingo',
       collections: 'Listen',
       account: 'Konto',
+      label: 'Hauptnavigation',
+      skip: 'Zum Inhalt springen',
     },
     common: {
       save: 'Speichern',
@@ -349,6 +351,8 @@ export const translations = {
       bingo: 'Bingo',
       collections: 'Lists',
       account: 'Account',
+      label: 'Main navigation',
+      skip: 'Skip to content',
     },
     common: {
       save: 'Save',
