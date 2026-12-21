@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Notchwork">
+  <rect width="512" height="512" rx="96" fill="#264D47" />
+  <rect x="112" y="112" width="128" height="288" rx="18" fill="#F7F6F2" />
+  <rect x="272" y="112" width="128" height="128" rx="18" fill="#F7F6F2" />
+  <rect x="272" y="272" width="128" height="128" rx="18" fill="#D5D0C3" />
+  <path d="M240 208 L272 208 L272 240 L240 240 Z" fill="#F7F6F2" />
+  <circle cx="176" cy="176" r="22" fill="#264D47" />
+  <circle cx="176" cy="256" r="22" fill="#264D47" />
+  <circle cx="176" cy="336" r="22" fill="#264D47" />
+  <path d="M312 312 L360 360 M360 312 L312 360" stroke="#264D47" stroke-width="20" stroke-linecap="round" />
+</svg>

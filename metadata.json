@@ -1,0 +1,6 @@
+{
+  "name": "Notchwork",
+  "description": "Digitaler Ersatz für das Bullet Journal mit Tagesansicht, Gewohnheiten-Jahresraster, barrierefreien Symbolen, Markdown/JSON-Export und DSGVO-konformer EU-Postgres-Speicherung.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

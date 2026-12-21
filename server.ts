@@ -1,0 +1,977 @@
+import dotenv from 'dotenv';
+import express from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { z } from 'zod';
+import { createServer as createViteServer } from 'vite';
+import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
+import { createRateLimiter } from './src/middleware/rateLimit.ts';
+import {
+  clearBingoYear,
+  createCollection,
+  createCollectionItem,
+  createEntry,
+  createHabitWithLevels,
+  createStarterCollectionsForUser,
+  createStarterHabitsForUser,
+  deleteCollection,
+  deleteCollectionItem,
+  deleteEntry,
+  deleteHabit,
+  deleteUserAccount,
+  getAllUserDataForExport,
+  getFutureMonthCounts,
+  getOrCreateUser,
+  listBingoCellsForYear,
+  listCollectionsWithItems,
+  listEntriesForDate,
+  listEntriesForMonth,
+  listHabitsWithYearLogs,
+  listOpenTasksBefore,
+  migrateTasksBulk,
+  saveBingoBoardBulk,
+  searchUserData,
+  seedStarterBingoCells,
+  updateCollection,
+  updateCollectionItem,
+  updateEntry,
+  updateHabitWithLevels,
+  updateUserPreferences,
+  upsertBingoCell,
+  upsertHabitLog,
+} from './src/db/queries.ts';
+import type { EntryStatus, EntryType, Locale, ThemeMode } from './src/shared/types.ts';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_RE = /^\d{4}-\d{2}$/;
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+const preferencesSchema = z.object({
+  displayName: z.string().trim().max(80).nullable().optional(),
+  locale: z.enum(['de', 'en']).optional(),
+  theme: z.enum(['light', 'dark']).optional(),
+  highContrastSymbols: z.boolean().optional(),
+});
+
+const authGuardSchema = z.object({
+  email: z.string().trim().email().max(254),
+  website: z.string().max(200).optional(), // honeypot field for bots
+});
+
+const createEntrySchema = z.object({
+  entryDate: z.string().regex(DATE_RE),
+  type: z.enum(['task', 'event', 'note']),
+  content: z.string().trim().min(1).max(2000),
+  priority: z.boolean().optional(),
+});
+
+const updateEntrySchema = z.object({
+  content: z.string().trim().min(1).max(2000).optional(),
+  status: z.enum(['open', 'done', 'migrated', 'scheduled', 'cancelled']).optional(),
+  type: z.enum(['task', 'event', 'note']).optional(),
+  priority: z.boolean().optional(),
+  entryDate: z.string().regex(DATE_RE).optional(),
+});
+
+const migrateBulkSchema = z.object({
+  taskIds: z.array(z.number().int().positive()).min(1).max(200),
+  targetDate: z.string().regex(DATE_RE),
+});
+
+const habitLevelInputSchema = z.object({
+  id: z.number().int().positive().optional(),
+  label: z.string().trim().min(1).max(40),
+  color: z.string().regex(HEX_COLOR_RE),
+  symbol: z.string().trim().min(1).max(4),
+});
+
+const createHabitSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(280).nullable().optional(),
+  levels: z.array(habitLevelInputSchema).min(1).max(6),
+});
+
+const updateHabitSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  description: z.string().trim().max(280).nullable().optional(),
+  archived: z.boolean().optional(),
+  levels: z.array(habitLevelInputSchema).min(1).max(6).optional(),
+});
+
+const habitLogSchema = z.object({
+  habitId: z.number().int().positive(),
+  logDate: z.string().regex(DATE_RE),
+  levelId: z.number().int().positive().nullable(),
+  note: z.string().trim().max(500).nullable().optional(),
+});
+
+const bingoCellSchema = z.object({
+  year: z.number().int().min(2000).max(2100),
+  position: z.number().int().min(0).max(24),
+  title: z.string().trim().max(120),
+  note: z.string().trim().max(500).nullable().optional(),
+  completed: z.boolean(),
+  completedAt: z.string().regex(DATE_RE).nullable().optional(),
+  isFree: z.boolean().optional(),
+});
+
+const bingoBulkSchema = z.object({
+  year: z.number().int().min(2000).max(2100),
+  cells: z.array(bingoCellSchema.omit({ year: true })).min(1).max(25),
+});
+
+const createCollectionSchema = z.object({
+  title: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(240).nullable().optional(),
+});
+
+const updateCollectionSchema = z.object({
+  title: z.string().trim().min(1).max(80).optional(),
+  description: z.string().trim().max(240).nullable().optional(),
+});
+
+const createCollectionItemSchema = z.object({
+  content: z.string().trim().min(1).max(400),
+  note: z.string().trim().max(500).nullable().optional(),
+});
+
+const updateCollectionItemSchema = z.object({
+  content: z.string().trim().min(1).max(400).optional(),
+  note: z.string().trim().max(500).nullable().optional(),
+  done: z.boolean().optional(),
+});
+
+function parseIdParam(raw: string): number | null {
+  const num = Number(raw);
+  if (!Number.isInteger(num) || num <= 0) return null;
+  return num;
+}
+
+function formatEntryBulletMarkdown(type: string, status: string, priority: boolean): string {
+  const star = priority ? '★ ' : '';
+  if (type === 'event') return `- ○ ${star}`;
+  if (type === 'note') return `- – ${star}`;
+  switch (status) {
+    case 'done':
+      return `- [x] ${star}`;
+    case 'migrated':
+      return `- [>] ${star}`;
+    case 'scheduled':
+      return `- [<] ${star}`;
+    case 'cancelled':
+      return `- [-] ${star}`;
+    default:
+      return `- [ ] ${star}`;
+  }
+}
+
+function buildMarkdownExport(
+  data: Awaited<ReturnType<typeof getAllUserDataForExport>>,
+): string {
+  const lines: string[] = [];
+  const exportedAt = new Date().toISOString().slice(0, 10);
+  const locale = data.user?.locale === 'en' ? 'en' : 'de';
+
+  lines.push('---');
+  lines.push('source: Notchwork');
+  lines.push(`exported: ${exportedAt}`);
+  lines.push(`locale: ${locale}`);
+  lines.push('---');
+  lines.push('');
+  lines.push('# Notchwork Export');
+  lines.push('');
+
+  // Habits summary
+  lines.push(locale === 'en' ? '## Habits' : '## Gewohnheiten');
+  lines.push('');
+  if (data.habits.length === 0) {
+    lines.push(locale === 'en' ? '_No habits yet._' : '_Noch keine Gewohnheiten._');
+    lines.push('');
+  } else {
+    const levelMap = new Map(data.levels.map((l) => [l.id, l]));
+    for (const h of data.habits) {
+      const hLevels = data.levels.filter((l) => l.habitId === h.id);
+      const hLogs = data.logs.filter((l) => l.habitId === h.id && l.levelId !== null);
+      lines.push(`### ${h.name}${h.archived ? (locale === 'en' ? ' (archived)' : ' (archiviert)') : ''}`);
+      if (h.description) lines.push(h.description);
+      lines.push('');
+      lines.push(
+        (locale === 'en' ? 'Levels: ' : 'Stufen: ') +
+          hLevels.map((l) => `${l.symbol} ${l.label}`).join(' · '),
+      );
+      lines.push(
+        (locale === 'en' ? 'Logged days: ' : 'Erfasste Tage: ') + String(hLogs.length),
+      );
+      if (hLogs.length > 0) {
+        lines.push('');
+        for (const log of hLogs) {
+          const lvl = log.levelId ? levelMap.get(log.levelId) : null;
+          const notePart = log.note ? ` — ${log.note}` : '';
+          lines.push(`- \`${log.logDate}\` ${lvl ? `${lvl.symbol} ${lvl.label}` : '·'}${notePart}`);
+        }
+      }
+      lines.push('');
+    }
+  }
+
+  // Year Bingo 5×5 tables
+  if (data.bingoCells && data.bingoCells.length > 0) {
+    lines.push(locale === 'en' ? '## Year Bingo' : '## Jahres-Bingo');
+    lines.push('');
+    const years = Array.from(new Set(data.bingoCells.map((c) => c.year))).sort((a, b) => b - a);
+    for (const yr of years) {
+      lines.push(`### ${yr}`);
+      lines.push('| 1 | 2 | 3 | 4 | 5 |');
+      lines.push('| --- | --- | --- | --- | --- |');
+      const byPos = new Map(data.bingoCells.filter((c) => c.year === yr).map((c) => [c.position, c]));
+      for (let r = 0; r < 5; r++) {
+        const cols: string[] = [];
+        for (let c = 0; c < 5; c++) {
+          const cell = byPos.get(r * 5 + c);
+          if (!cell || (!cell.title && !cell.isFree)) {
+            cols.push(' ');
+          } else {
+            const safeTitle = cell.title.replace(/\|/g, '\\|');
+            cols.push(`${cell.completed || cell.isFree ? '✓ ' : ''}${safeTitle}`);
+          }
+        }
+        lines.push(`| ${cols.join(' | ')} |`);
+      }
+      lines.push('');
+    }
+  }
+
+  // Collections checklists
+  if (data.collections && data.collections.length > 0) {
+    lines.push(locale === 'en' ? '## Collections' : '## Sammlungen');
+    lines.push('');
+    for (const coll of data.collections) {
+      lines.push(`### ${coll.title}`);
+      if (coll.description) lines.push(coll.description);
+      const cItems = data.collectionItems.filter((i) => i.collectionId === coll.id);
+      for (const item of cItems) {
+        lines.push(`- [${item.done ? 'x' : ' '}] ${item.content}`);
+      }
+      lines.push('');
+    }
+  }
+
+  // Daily logs grouped by date
+  lines.push(locale === 'en' ? '## Daily Logs' : '## Tageseinträge');
+  lines.push('');
+  if (data.entries.length === 0) {
+    lines.push(locale === 'en' ? '_No entries yet._' : '_Noch keine Einträge._');
+    lines.push('');
+  } else {
+    const byDate = new Map<string, typeof data.entries>();
+    for (const e of data.entries) {
+      const list = byDate.get(e.entryDate) ?? [];
+      list.push(e);
+      byDate.set(e.entryDate, list);
+    }
+    for (const [date, items] of byDate.entries()) {
+      lines.push(`### ${date}`);
+      for (const item of items) {
+        const prefix = formatEntryBulletMarkdown(item.type, item.status, item.priority);
+        lines.push(`${prefix}${item.content}`);
+      }
+      lines.push('');
+    }
+  }
+
+  return lines.join('\n');
+}
+
+async function resolveUser(req: AuthRequest) {
+  const uid = req.user!.uid;
+  const email = req.user!.email ?? '';
+  const displayName = typeof req.user!.name === 'string' ? req.user!.name : null;
+  return getOrCreateUser(uid, email, displayName);
+}
+
+async function createServer() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  app.use(express.json({ limit: '256kb' }));
+
+  const generalApiLimiter = createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 150,
+    keyPrefix: 'api',
+  });
+  const authLinkLimiter = createRateLimiter({
+    windowMs: 15 * 60_000,
+    maxRequests: 5,
+    keyPrefix: 'auth-link',
+  });
+
+  app.use('/api', generalApiLimiter);
+
+  // Bot protection + strict rate-limiting gate for passwordless email-link sign-in requests
+  app.post('/api/auth/guard', authLinkLimiter, (req, res) => {
+    const parsed = authGuardSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Please provide a valid email address.' });
+      return;
+    }
+    if (parsed.data.website && parsed.data.website.trim().length > 0) {
+      // Honeypot triggered: silently reject bot
+      res.status(400).json({ error: 'Verification failed.' });
+      return;
+    }
+    res.json({ allowed: true });
+  });
+
+  // User profile & preferences
+  app.get('/api/me', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const user = await resolveUser(req);
+      res.json({
+        user: {
+          id: user.id,
+          uid: user.uid,
+          email: user.email,
+          displayName: user.displayName,
+          locale: user.locale as Locale,
+          theme: user.theme as ThemeMode,
+          highContrastSymbols: user.highContrastSymbols,
+          createdAt: user.createdAt,
+        },
+      });
+    } catch (error) {
+      console.error('GET /api/me failed:', error);
+      res.status(500).json({ error: 'Failed to load profile.' });
+    }
+  });
+
+  app.patch('/api/me', requireAuth, async (req: AuthRequest, res) => {
+    const parsed = preferencesSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid preference data.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const updated = await updateUserPreferences(user.id, parsed.data);
+      res.json({
+        user: {
+          id: updated.id,
+          uid: updated.uid,
+          email: updated.email,
+          displayName: updated.displayName,
+          locale: updated.locale as Locale,
+          theme: updated.theme as ThemeMode,
+          highContrastSymbols: updated.highContrastSymbols,
+          createdAt: updated.createdAt,
+        },
+      });
+    } catch (error) {
+      console.error('PATCH /api/me failed:', error);
+      res.status(500).json({ error: 'Failed to update preferences.' });
+    }
+  });
+
+  // Daily / Monthly Entries
+  app.get('/api/entries', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const user = await resolveUser(req);
+      const dateParam = typeof req.query.date === 'string' ? req.query.date : '';
+      const monthParam = typeof req.query.month === 'string' ? req.query.month : '';
+
+      if (dateParam) {
+        if (!DATE_RE.test(dateParam)) {
+          res.status(400).json({ error: 'Invalid date format.' });
+          return;
+        }
+        const rows = await listEntriesForDate(user.id, dateParam);
+        res.json({ entries: rows });
+        return;
+      }
+
+      if (monthParam) {
+        if (!MONTH_RE.test(monthParam)) {
+          res.status(400).json({ error: 'Invalid month format.' });
+          return;
+        }
+        const rows = await listEntriesForMonth(user.id, monthParam);
+        res.json({ entries: rows });
+        return;
+      }
+
+      res.status(400).json({ error: 'Provide either date or month query parameter.' });
+    } catch (error) {
+      console.error('GET /api/entries failed:', error);
+      res.status(500).json({ error: 'Failed to load entries.' });
+    }
+  });
+
+  app.get('/api/entries/open', requireAuth, async (req: AuthRequest, res) => {
+    const beforeParam = typeof req.query.before === 'string' ? req.query.before : '';
+    if (!DATE_RE.test(beforeParam)) {
+      res.status(400).json({ error: 'Invalid before date format.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const rows = await listOpenTasksBefore(user.id, beforeParam);
+      res.json({ entries: rows });
+    } catch (error) {
+      console.error('GET /api/entries/open failed:', error);
+      res.status(500).json({ error: 'Failed to load open tasks.' });
+    }
+  });
+
+  app.post('/api/entries', requireAuth, async (req: AuthRequest, res) => {
+    const parsed = createEntrySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid entry payload.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const created = await createEntry(user.id, {
+        entryDate: parsed.data.entryDate,
+        type: parsed.data.type as EntryType,
+        content: parsed.data.content,
+        priority: parsed.data.priority,
+      });
+      res.status(201).json({ entry: created });
+    } catch (error) {
+      console.error('POST /api/entries failed:', error);
+      res.status(500).json({ error: 'Failed to create entry.' });
+    }
+  });
+
+  app.post('/api/entries/migrate-bulk', requireAuth, async (req: AuthRequest, res) => {
+    const parsed = migrateBulkSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid migration payload.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const migrated = await migrateTasksBulk(user.id, parsed.data.taskIds, parsed.data.targetDate);
+      res.json({ migratedCount: migrated.length, entries: migrated });
+    } catch (error) {
+      console.error('POST /api/entries/migrate-bulk failed:', error);
+      res.status(500).json({ error: 'Failed to migrate tasks.' });
+    }
+  });
+
+  app.patch('/api/entries/:id', requireAuth, async (req: AuthRequest, res) => {
+    const entryId = parseIdParam(req.params.id);
+    if (!entryId) {
+      res.status(400).json({ error: 'Invalid entry id.' });
+      return;
+    }
+    const parsed = updateEntrySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid update payload.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const updated = await updateEntry(user.id, entryId, {
+        content: parsed.data.content,
+        status: parsed.data.status as EntryStatus | undefined,
+        type: parsed.data.type as EntryType | undefined,
+        priority: parsed.data.priority,
+        entryDate: parsed.data.entryDate,
+      });
+      if (!updated) {
+        res.status(404).json({ error: 'Entry not found.' });
+        return;
+      }
+      res.json({ entry: updated });
+    } catch (error) {
+      console.error('PATCH /api/entries/:id failed:', error);
+      res.status(500).json({ error: 'Failed to update entry.' });
+    }
+  });
+
+  app.delete('/api/entries/:id', requireAuth, async (req: AuthRequest, res) => {
+    const entryId = parseIdParam(req.params.id);
+    if (!entryId) {
+      res.status(400).json({ error: 'Invalid entry id.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const removed = await deleteEntry(user.id, entryId);
+      if (!removed) {
+        res.status(404).json({ error: 'Entry not found.' });
+        return;
+      }
+      res.json({ deleted: true });
+    } catch (error) {
+      console.error('DELETE /api/entries/:id failed:', error);
+      res.status(500).json({ error: 'Failed to delete entry.' });
+    }
+  });
+
+  // Habits & Year Logs
+  app.get('/api/habits', requireAuth, async (req: AuthRequest, res) => {
+    const yearRaw = typeof req.query.year === 'string' ? Number(req.query.year) : new Date().getFullYear();
+    const year = Number.isInteger(yearRaw) && yearRaw >= 2000 && yearRaw <= 2100 ? yearRaw : new Date().getFullYear();
+    try {
+      const user = await resolveUser(req);
+      const items = await listHabitsWithYearLogs(user.id, year);
+      res.json({ year, habits: items });
+    } catch (error) {
+      console.error('GET /api/habits failed:', error);
+      res.status(500).json({ error: 'Failed to load habits.' });
+    }
+  });
+
+  app.post('/api/habits', requireAuth, async (req: AuthRequest, res) => {
+    const parsed = createHabitSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid habit payload.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const created = await createHabitWithLevels(user.id, parsed.data);
+      res.status(201).json({ habit: created });
+    } catch (error) {
+      console.error('POST /api/habits failed:', error);
+      res.status(500).json({ error: 'Failed to create habit.' });
+    }
+  });
+
+  app.post('/api/habits/starter', requireAuth, async (req: AuthRequest, res) => {
+    const localeRaw = req.body?.locale === 'en' ? 'en' : 'de';
+    try {
+      const user = await resolveUser(req);
+      const created = await createStarterHabitsForUser(user.id, localeRaw);
+      res.status(201).json({ habits: created });
+    } catch (error) {
+      console.error('POST /api/habits/starter failed:', error);
+      res.status(500).json({ error: 'Failed to add starter habits.' });
+    }
+  });
+
+  app.patch('/api/habits/:id', requireAuth, async (req: AuthRequest, res) => {
+    const habitId = parseIdParam(req.params.id);
+    if (!habitId) {
+      res.status(400).json({ error: 'Invalid habit id.' });
+      return;
+    }
+    const parsed = updateHabitSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid habit update payload.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const updated = await updateHabitWithLevels(user.id, habitId, parsed.data);
+      if (!updated) {
+        res.status(404).json({ error: 'Habit not found.' });
+        return;
+      }
+      res.json({ habit: updated });
+    } catch (error) {
+      console.error('PATCH /api/habits/:id failed:', error);
+      res.status(500).json({ error: 'Failed to update habit.' });
+    }
+  });
+
+  app.delete('/api/habits/:id', requireAuth, async (req: AuthRequest, res) => {
+    const habitId = parseIdParam(req.params.id);
+    if (!habitId) {
+      res.status(400).json({ error: 'Invalid habit id.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const removed = await deleteHabit(user.id, habitId);
+      if (!removed) {
+        res.status(404).json({ error: 'Habit not found.' });
+        return;
+      }
+      res.json({ deleted: true });
+    } catch (error) {
+      console.error('DELETE /api/habits/:id failed:', error);
+      res.status(500).json({ error: 'Failed to delete habit.' });
+    }
+  });
+
+  app.put('/api/habit-logs', requireAuth, async (req: AuthRequest, res) => {
+    const parsed = habitLogSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid habit log payload.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const result = await upsertHabitLog(user.id, parsed.data);
+      if (!result) {
+        res.status(404).json({ error: 'Habit not found.' });
+        return;
+      }
+      if ('invalidLevel' in result) {
+        res.status(400).json({ error: 'Selected level does not belong to this habit.' });
+        return;
+      }
+      res.json({ result });
+    } catch (error) {
+      console.error('PUT /api/habit-logs failed:', error);
+      res.status(500).json({ error: 'Failed to save habit log.' });
+    }
+  });
+
+  // Year Bingo (5×5)
+  app.get('/api/bingo', requireAuth, async (req: AuthRequest, res) => {
+    const yearRaw = typeof req.query.year === 'string' ? Number(req.query.year) : new Date().getFullYear();
+    const year = Number.isInteger(yearRaw) && yearRaw >= 2000 && yearRaw <= 2100 ? yearRaw : new Date().getFullYear();
+    try {
+      const user = await resolveUser(req);
+      const cells = await listBingoCellsForYear(user.id, year);
+      res.json({ year, cells });
+    } catch (error) {
+      console.error('GET /api/bingo failed:', error);
+      res.status(500).json({ error: 'Failed to load bingo board.' });
+    }
+  });
+
+  app.put('/api/bingo/cell', requireAuth, async (req: AuthRequest, res) => {
+    const parsed = bingoCellSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid bingo cell payload.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const cell = await upsertBingoCell(user.id, parsed.data);
+      res.json({ cell });
+    } catch (error) {
+      console.error('PUT /api/bingo/cell failed:', error);
+      res.status(500).json({ error: 'Failed to save bingo cell.' });
+    }
+  });
+
+  app.put('/api/bingo/bulk', requireAuth, async (req: AuthRequest, res) => {
+    const parsed = bingoBulkSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid bingo board payload.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const cells = await saveBingoBoardBulk(user.id, parsed.data.year, parsed.data.cells);
+      res.json({ year: parsed.data.year, cells });
+    } catch (error) {
+      console.error('PUT /api/bingo/bulk failed:', error);
+      res.status(500).json({ error: 'Failed to save bingo board.' });
+    }
+  });
+
+  app.post('/api/bingo/starter', requireAuth, async (req: AuthRequest, res) => {
+    const yearRaw = Number(req.body?.year);
+    const year = Number.isInteger(yearRaw) && yearRaw >= 2000 && yearRaw <= 2100 ? yearRaw : new Date().getFullYear();
+    const localeRaw: Locale = req.body?.locale === 'en' ? 'en' : 'de';
+    try {
+      const user = await resolveUser(req);
+      const cells = await seedStarterBingoCells(user.id, year, localeRaw);
+      res.status(201).json({ year, cells });
+    } catch (error) {
+      console.error('POST /api/bingo/starter failed:', error);
+      res.status(500).json({ error: 'Failed to load starter bingo board.' });
+    }
+  });
+
+  app.delete('/api/bingo/:year', requireAuth, async (req: AuthRequest, res) => {
+    const yearRaw = Number(req.params.year);
+    if (!Number.isInteger(yearRaw) || yearRaw < 2000 || yearRaw > 2100) {
+      res.status(400).json({ error: 'Invalid year.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      await clearBingoYear(user.id, yearRaw);
+      res.json({ cleared: true });
+    } catch (error) {
+      console.error('DELETE /api/bingo/:year failed:', error);
+      res.status(500).json({ error: 'Failed to clear bingo board.' });
+    }
+  });
+
+  // Collections (Sammlungen)
+  app.get('/api/collections', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const user = await resolveUser(req);
+      const rows = await listCollectionsWithItems(user.id);
+      res.json({ collections: rows });
+    } catch (error) {
+      console.error('GET /api/collections failed:', error);
+      res.status(500).json({ error: 'Failed to load collections.' });
+    }
+  });
+
+  app.post('/api/collections', requireAuth, async (req: AuthRequest, res) => {
+    const parsed = createCollectionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid collection payload.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const created = await createCollection(user.id, parsed.data);
+      res.status(201).json({ collection: created });
+    } catch (error) {
+      console.error('POST /api/collections failed:', error);
+      res.status(500).json({ error: 'Failed to create collection.' });
+    }
+  });
+
+  app.post('/api/collections/starter', requireAuth, async (req: AuthRequest, res) => {
+    const localeRaw: Locale = req.body?.locale === 'en' ? 'en' : 'de';
+    try {
+      const user = await resolveUser(req);
+      const created = await createStarterCollectionsForUser(user.id, localeRaw);
+      res.status(201).json({ collections: created });
+    } catch (error) {
+      console.error('POST /api/collections/starter failed:', error);
+      res.status(500).json({ error: 'Failed to create starter collections.' });
+    }
+  });
+
+  app.patch('/api/collections/:id', requireAuth, async (req: AuthRequest, res) => {
+    const collectionId = parseIdParam(req.params.id);
+    if (!collectionId) {
+      res.status(400).json({ error: 'Invalid collection id.' });
+      return;
+    }
+    const parsed = updateCollectionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid collection update.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const updated = await updateCollection(user.id, collectionId, parsed.data);
+      if (!updated) {
+        res.status(404).json({ error: 'Collection not found.' });
+        return;
+      }
+      res.json({ collection: updated });
+    } catch (error) {
+      console.error('PATCH /api/collections/:id failed:', error);
+      res.status(500).json({ error: 'Failed to update collection.' });
+    }
+  });
+
+  app.delete('/api/collections/:id', requireAuth, async (req: AuthRequest, res) => {
+    const collectionId = parseIdParam(req.params.id);
+    if (!collectionId) {
+      res.status(400).json({ error: 'Invalid collection id.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const removed = await deleteCollection(user.id, collectionId);
+      if (!removed) {
+        res.status(404).json({ error: 'Collection not found.' });
+        return;
+      }
+      res.json({ deleted: true });
+    } catch (error) {
+      console.error('DELETE /api/collections/:id failed:', error);
+      res.status(500).json({ error: 'Failed to delete collection.' });
+    }
+  });
+
+  app.post('/api/collections/:id/items', requireAuth, async (req: AuthRequest, res) => {
+    const collectionId = parseIdParam(req.params.id);
+    if (!collectionId) {
+      res.status(400).json({ error: 'Invalid collection id.' });
+      return;
+    }
+    const parsed = createCollectionItemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid item payload.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const created = await createCollectionItem(user.id, collectionId, parsed.data);
+      if (!created) {
+        res.status(404).json({ error: 'Collection not found.' });
+        return;
+      }
+      res.status(201).json({ item: created });
+    } catch (error) {
+      console.error('POST /api/collections/:id/items failed:', error);
+      res.status(500).json({ error: 'Failed to add item.' });
+    }
+  });
+
+  app.patch('/api/collection-items/:id', requireAuth, async (req: AuthRequest, res) => {
+    const itemId = parseIdParam(req.params.id);
+    if (!itemId) {
+      res.status(400).json({ error: 'Invalid item id.' });
+      return;
+    }
+    const parsed = updateCollectionItemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid item update.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const updated = await updateCollectionItem(user.id, itemId, parsed.data);
+      if (!updated) {
+        res.status(404).json({ error: 'Item not found.' });
+        return;
+      }
+      res.json({ item: updated });
+    } catch (error) {
+      console.error('PATCH /api/collection-items/:id failed:', error);
+      res.status(500).json({ error: 'Failed to update item.' });
+    }
+  });
+
+  app.delete('/api/collection-items/:id', requireAuth, async (req: AuthRequest, res) => {
+    const itemId = parseIdParam(req.params.id);
+    if (!itemId) {
+      res.status(400).json({ error: 'Invalid item id.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const removed = await deleteCollectionItem(user.id, itemId);
+      if (!removed) {
+        res.status(404).json({ error: 'Item not found.' });
+        return;
+      }
+      res.json({ deleted: true });
+    } catch (error) {
+      console.error('DELETE /api/collection-items/:id failed:', error);
+      res.status(500).json({ error: 'Failed to delete item.' });
+    }
+  });
+
+  // Future preview (next 6 months entry counts)
+  app.get('/api/future', requireAuth, async (req: AuthRequest, res) => {
+    const startRaw = typeof req.query.start === 'string' ? req.query.start : new Date().toISOString().slice(0, 7);
+    if (!MONTH_RE.test(startRaw)) {
+      res.status(400).json({ error: 'Invalid start month.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const months = await getFutureMonthCounts(user.id, startRaw, 6);
+      res.json({ months });
+    } catch (error) {
+      console.error('GET /api/future failed:', error);
+      res.status(500).json({ error: 'Failed to load future overview.' });
+    }
+  });
+
+  // Global Instant Search (Cmd/Ctrl+K)
+  app.get('/api/search', requireAuth, async (req: AuthRequest, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (q.length < 2 || q.length > 100) {
+      res.json({ entries: [], habits: [], bingo: [], collections: [] });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const results = await searchUserData(user.id, q);
+      res.json(results);
+    } catch (error) {
+      console.error('GET /api/search failed:', error);
+      res.status(500).json({ error: 'Search failed.' });
+    }
+  });
+
+  // Export (Markdown / JSON)
+  app.get('/api/export', requireAuth, async (req: AuthRequest, res) => {
+    const format = req.query.format === 'markdown' ? 'markdown' : 'json';
+    const stamp = new Date().toISOString().slice(0, 10);
+    try {
+      const user = await resolveUser(req);
+      const data = await getAllUserDataForExport(user.id);
+      if (format === 'markdown') {
+        const md = buildMarkdownExport(data);
+        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="notchwork-export-${stamp}.md"`);
+        res.send(md);
+        return;
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="notchwork-export-${stamp}.json"`);
+      res.send(
+        JSON.stringify(
+          {
+            exportedAt: new Date().toISOString(),
+            app: 'Notchwork',
+            ...data,
+          },
+          null,
+          2,
+        ),
+      );
+    } catch (error) {
+      console.error('GET /api/export failed:', error);
+      res.status(500).json({ error: 'Failed to export data.' });
+    }
+  });
+
+  // One-click account & data deletion (GDPR Art. 17)
+  app.delete('/api/account', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const user = await resolveUser(req);
+      await deleteUserAccount(user.id);
+      res.json({ deleted: true });
+    } catch (error) {
+      console.error('DELETE /api/account failed:', error);
+      res.status(500).json({ error: 'Failed to delete account data.' });
+    }
+  });
+
+  // Catch unknown /api routes cleanly
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Vite dev middleware vs production static serve
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!isProd) {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  const port = Number(process.env.PORT || 3000);
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`Notchwork server running on http://0.0.0.0:${port}`);
+  });
+}
+
+createServer().catch((err) => {
+  console.error('Server failed to start:', err);
+  process.exit(1);
+});

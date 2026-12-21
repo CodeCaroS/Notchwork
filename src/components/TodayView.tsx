@@ -1,0 +1,741 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Pencil,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+  Check,
+  X,
+} from 'lucide-react';
+import type {
+  EntryStatus,
+  EntryType,
+  HabitWithDetails,
+  JournalEntry,
+  Locale,
+} from '../shared/types.ts';
+import { addDaysISO, formatDateISO, parseDateISO } from '../shared/types.ts';
+import { getTranslations } from '../i18n/translations.ts';
+import { BulletSymbol } from './BulletSymbol.tsx';
+
+interface TodayViewProps {
+  locale: Locale;
+  selectedDate: string;
+  entries: JournalEntry[];
+  habits: HabitWithDetails[];
+  highContrastSymbols: boolean;
+  loading: boolean;
+  onChangeDate: (dateISO: string) => void;
+  onAddEntry: (payload: {
+    entryDate: string;
+    type: EntryType;
+    content: string;
+    priority: boolean;
+  }) => Promise<JournalEntry | null>;
+  onUpdateEntry: (
+    id: number,
+    patch: { content?: string; status?: EntryStatus; priority?: boolean; entryDate?: string },
+  ) => Promise<void>;
+  onMigrateEntryTomorrow: (entry: JournalEntry) => Promise<void>;
+  onDeleteEntry: (id: number) => Promise<void>;
+  onSetHabitLog: (
+    habitId: number,
+    dateISO: string,
+    levelId: number | null,
+    note?: string | null,
+  ) => Promise<void>;
+  onCreateStarterHabits: () => Promise<void>;
+  onOpenNewHabit: () => void;
+  onOpenHabitsTab: () => void;
+  onOpenSearch: () => void;
+  onNotify: (msg: string) => void;
+}
+
+function isLightColor(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 165;
+}
+
+export function TodayView({
+  locale,
+  selectedDate,
+  entries,
+  habits,
+  highContrastSymbols,
+  loading,
+  onChangeDate,
+  onAddEntry,
+  onUpdateEntry,
+  onMigrateEntryTomorrow,
+  onDeleteEntry,
+  onSetHabitLog,
+  onCreateStarterHabits,
+  onOpenNewHabit,
+  onOpenHabitsTab,
+  onOpenSearch,
+  onNotify,
+}: TodayViewProps) {
+  const t = getTranslations(locale);
+  const todayISO = formatDateISO(new Date());
+  const [content, setContent] = useState('');
+  const [type, setType] = useState<EntryType>('task');
+  const [priority, setPriority] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingText, setEditingText] = useState('');
+
+  const activeHabits = useMemo(() => habits.filter((h) => !h.archived), [habits]);
+
+  const weekStrip = useMemo(() => {
+    const arr: Array<{ iso: string; weekday: string; dayNum: number }> = [];
+    for (let i = -3; i <= 3; i++) {
+      const iso = addDaysISO(selectedDate, i);
+      const dt = parseDateISO(iso);
+      const weekday = dt.toLocaleDateString(locale === 'en' ? 'en-US' : 'de-DE', {
+        weekday: 'short',
+      });
+      arr.push({ iso, weekday: weekday.slice(0, 2), dayNum: dt.getDate() });
+    }
+    return arr;
+  }, [selectedDate, locale]);
+
+  const displayHeadline = useMemo(() => {
+    const dt = parseDateISO(selectedDate);
+    return dt.toLocaleDateString(locale === 'en' ? 'en-US' : 'de-DE', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  }, [selectedDate, locale]);
+
+  const openTasks = entries.filter((e) => e.type === 'task' && e.status === 'open').length;
+  const doneTasks = entries.filter((e) => e.type === 'task' && e.status === 'done').length;
+
+  const loggedHabitsCount = useMemo(() => {
+    return activeHabits.filter((h) =>
+      h.logs.some((l) => l.logDate === selectedDate && l.levelId !== null),
+    ).length;
+  }, [activeHabits, selectedDate]);
+
+  const handleInputChange = (val: string) => {
+    if (content === '' && val === '- ') {
+      setType('note');
+      setContent('');
+      return;
+    }
+    if (content === '' && (val === 'o ' || val === 'O ')) {
+      setType('event');
+      setContent('');
+      return;
+    }
+    if (content === '' && val === '. ') {
+      setType('task');
+      setContent('');
+      return;
+    }
+    if (content === '' && val === '* ') {
+      setType('task');
+      setPriority(true);
+      setContent('');
+      return;
+    }
+    setContent(val);
+  };
+
+  const handleCopyDayMarkdown = async () => {
+    const lines: string[] = [`## ${selectedDate}`];
+    for (const e of entries) {
+      const star = e.priority ? '★ ' : '';
+      if (e.type === 'event') {
+        lines.push(`- ○ ${star}${e.content}`);
+      } else if (e.type === 'note') {
+        lines.push(`- – ${star}${e.content}`);
+      } else {
+        const box = e.status === 'done' ? 'x' : e.status === 'migrated' ? '>' : e.status === 'cancelled' ? '-' : ' ';
+        lines.push(`- [${box}] ${star}${e.content}`);
+      }
+    }
+    if (activeHabits.length > 0) {
+      const hLines: string[] = [];
+      for (const h of activeHabits) {
+        const log = h.logs.find((l) => l.logDate === selectedDate);
+        const lvl = log?.levelId ? h.levels.find((l) => l.id === log.levelId) : undefined;
+        if (lvl) {
+          hLines.push(`- ${h.name}: ${lvl.symbol} ${lvl.label}${log?.note ? ` (${log.note})` : ''}`);
+        }
+      }
+      if (hLines.length > 0) {
+        lines.push('', `### ${t.today.habitsHeading}`, ...hLines);
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      onNotify(t.common.copied);
+    } catch {
+      onNotify(t.common.errorGeneric);
+    }
+  };
+
+  const totalUnits = openTasks + doneTasks + activeHabits.length;
+  const doneUnits = doneTasks + loggedHabitsCount;
+  const progressRatio = totalUnits > 0 ? Math.min(1, doneUnits / totalUnits) : 0;
+  const ringCircumference = 2 * Math.PI * 16;
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const raw = content.trim();
+    if (!raw) return;
+    let finalType = type;
+    let finalContent = raw;
+    let finalPriority = priority;
+    let createAsDone = false;
+
+    if (raw.startsWith('x ') || raw.startsWith('X ')) {
+      finalType = 'task';
+      finalContent = raw.slice(2).trim();
+      createAsDone = true;
+    } else if (raw.startsWith('* ')) {
+      finalPriority = true;
+      finalContent = raw.slice(2).trim();
+    }
+    if (!finalContent) return;
+
+    setSubmitting(true);
+    try {
+      const created = await onAddEntry({
+        entryDate: selectedDate,
+        type: finalType,
+        content: finalContent,
+        priority: finalPriority,
+      });
+      if (created && createAsDone) {
+        await onUpdateEntry(created.id, { status: 'done' });
+      }
+      setContent('');
+      setPriority(false);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCycleStatus = (entry: JournalEntry) => {
+    if (entry.type !== 'task') return;
+    const next: EntryStatus = entry.status === 'done' ? 'open' : 'done';
+    void onUpdateEntry(entry.id, { status: next });
+  };
+
+  const startEdit = (entry: JournalEntry) => {
+    setEditingId(entry.id);
+    setEditingText(entry.content);
+  };
+
+  const saveEdit = async (id: number) => {
+    const trimmed = editingText.trim();
+    if (trimmed) {
+      await onUpdateEntry(id, { content: trimmed });
+    }
+    setEditingId(null);
+    setEditingText('');
+  };
+
+  return (
+    <div className="space-y-8">
+      {/* Date header & navigation */}
+      <div className="flex flex-col gap-4 border-b border-hairline pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-mono text-ink-muted tabular-nums">
+            {selectedDate === todayISO
+              ? t.common.today
+              : selectedDate === addDaysISO(todayISO, -1)
+                ? t.common.yesterday
+                : selectedDate === addDaysISO(todayISO, 1)
+                  ? t.common.tomorrow
+                  : selectedDate}
+          </p>
+          <h1 className="mt-1 font-display text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
+            {displayHeadline}
+          </h1>
+          <div className="mt-2.5 flex items-center gap-4">
+            {totalUnits > 0 && (
+              <svg
+                width="38"
+                height="38"
+                viewBox="0 0 38 38"
+                className="shrink-0 -rotate-90"
+                aria-label={`${t.today.dailyProgressLabel}: ${doneUnits}/${totalUnits}`}
+              >
+                <circle
+                  cx="19"
+                  cy="19"
+                  r="16"
+                  fill="none"
+                  stroke="var(--nw-hairline)"
+                  strokeWidth="3"
+                />
+                <circle
+                  cx="19"
+                  cy="19"
+                  r="16"
+                  fill="none"
+                  stroke="var(--nw-accent)"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringCircumference * (1 - progressRatio)}
+                  className="transition-[stroke-dashoffset] duration-300"
+                />
+              </svg>
+            )}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted tabular-nums">
+              <span>
+                <strong className="text-ink">{openTasks}</strong> {t.today.openTasksCount}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="text-ink">{doneTasks}</strong> {t.today.doneTasksCount}
+              </span>
+              {activeHabits.length > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    <strong className="text-ink">
+                      {loggedHabitsCount}/{activeHabits.length}
+                    </strong>{' '}
+                    {t.today.loggedTodayCount}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onChangeDate(addDaysISO(selectedDate, -1))}
+            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink hover:bg-surface-muted transition-colors"
+            aria-label={t.common.yesterday}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeDate(todayISO)}
+            className={`min-h-[42px] rounded-lg border px-3.5 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              selectedDate === todayISO
+                ? 'border-accent bg-accent text-accent-ink'
+                : 'border-hairline bg-surface text-ink hover:bg-surface-muted'
+            }`}
+          >
+            {t.common.today}
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeDate(addDaysISO(selectedDate, 1))}
+            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink hover:bg-surface-muted transition-colors"
+            aria-label={t.common.tomorrow}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => e.target.value && onChangeDate(e.target.value)}
+            aria-label={t.today.title}
+            className="hidden sm:block min-h-[42px] rounded-lg border border-hairline bg-surface px-2.5 text-xs font-mono text-ink focus-visible:outline-2 focus-visible:outline-accent"
+          />
+          <button
+            type="button"
+            onClick={() => void handleCopyDayMarkdown()}
+            title={t.common.copyMarkdown}
+            aria-label={t.common.copyMarkdown}
+            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
+          >
+            <Copy className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            title={`${t.search.buttonLabel} (⌘K)`}
+            aria-label={t.search.buttonLabel}
+            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
+          >
+            <Search className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Horizontal 7-day thumb strip for mobile */}
+      <div className="grid grid-cols-7 gap-1 sm:hidden">
+        {weekStrip.map((d) => {
+          const active = d.iso === selectedDate;
+          return (
+            <button
+              key={d.iso}
+              type="button"
+              onClick={() => onChangeDate(d.iso)}
+              className={`flex min-h-[54px] flex-col items-center justify-center rounded-lg border text-xs transition-colors ${
+                active
+                  ? 'border-accent bg-accent text-accent-ink font-semibold'
+                  : 'border-hairline bg-surface text-ink-muted hover:text-ink'
+              }`}
+            >
+              <span className="text-[11px]">{d.weekday}</span>
+              <span className="font-mono tabular-nums text-sm">{d.dayNum}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Main 2-column desktop split: Rapid Log + Habits Quick-Tap */}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+        {/* Left: Bullet Journal Rapid Log (7 cols) */}
+        <section className="lg:col-span-7 space-y-5">
+          {/* Quick-add form */}
+          <form
+            onSubmit={(e) => void handleSubmit(e)}
+            className="rounded-xl border border-hairline bg-surface p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1 rounded-lg bg-surface-muted p-1">
+                {(
+                  [
+                    { id: 'task', glyph: '•', label: t.today.typeTask },
+                    { id: 'event', glyph: '○', label: t.today.typeEvent },
+                    { id: 'note', glyph: '–', label: t.today.typeNote },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setType(item.id)}
+                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      type === item.id
+                        ? 'bg-surface text-ink shadow-xs'
+                        : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    <span className="font-mono font-bold" aria-hidden="true">
+                      {item.glyph}
+                    </span>
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPriority((p) => !p)}
+                aria-pressed={priority}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  priority
+                    ? 'border-accent bg-accent/10 text-accent'
+                    : 'border-hairline bg-surface text-ink-muted hover:text-ink'
+                }`}
+              >
+                <Star className={`h-3.5 w-3.5 ${priority ? 'fill-current' : ''}`} aria-hidden="true" />
+                <span>{t.today.priorityToggle}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="text"
+                value={content}
+                onChange={(e) => handleInputChange(e.target.value)}
+                placeholder={t.today.quickAddPlaceholder}
+                maxLength={2000}
+                className="flex-1 min-h-[46px] rounded-lg border border-hairline bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted/75 focus-visible:outline-2 focus-visible:outline-accent"
+              />
+              <button
+                type="submit"
+                disabled={submitting || content.trim().length === 0}
+                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>{t.today.addButton}</span>
+              </button>
+            </div>
+            <p className="text-[11px] font-mono text-ink-muted/85">{t.today.prefixHint}</p>
+          </form>
+
+          {/* Entries list */}
+          <div className="rounded-xl border border-hairline bg-surface divide-y divide-hairline">
+            {loading ? (
+              <div className="p-6 space-y-3">
+                <div className="h-10 rounded-lg bg-surface-muted animate-pulse" />
+                <div className="h-10 rounded-lg bg-surface-muted animate-pulse" />
+                <div className="h-10 rounded-lg bg-surface-muted animate-pulse" />
+              </div>
+            ) : entries.length === 0 ? (
+              <div className="dot-paper px-6 py-12 text-center space-y-1.5">
+                <p className="text-sm font-semibold text-ink">{t.today.emptyEntries}</p>
+                <p className="text-xs text-ink-muted">{t.today.emptyEntriesHint}</p>
+              </div>
+            ) : (
+              entries.map((entry) => {
+                const isDone = entry.type === 'task' && entry.status === 'done';
+                const isMigrated = entry.type === 'task' && entry.status === 'migrated';
+                const isCancelled = entry.type === 'task' && entry.status === 'cancelled';
+                const isEditing = editingId === entry.id;
+
+                return (
+                  <div
+                    key={entry.id}
+                    className="group flex items-start gap-2 px-3 py-2.5 sm:px-4 hover:bg-surface-muted/40 transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleCycleStatus(entry)}
+                      disabled={entry.type !== 'task'}
+                      title={entry.type === 'task' ? t.today.cycleHint : undefined}
+                      className={`inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-lg transition-colors ${
+                        entry.type === 'task'
+                          ? 'hover:bg-surface-muted text-ink cursor-pointer'
+                          : 'text-ink-muted cursor-default'
+                      } ${isDone ? 'text-accent' : ''}`}
+                    >
+                      <BulletSymbol type={entry.type} status={entry.status} />
+                    </button>
+
+                    <div className="min-w-0 flex-1 pt-2">
+                      {isEditing ? (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            autoFocus
+                            value={editingText}
+                            onChange={(e) => setEditingText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') void saveEdit(entry.id);
+                              if (e.key === 'Escape') setEditingId(null);
+                            }}
+                            className="flex-1 min-h-[38px] rounded-md border border-accent bg-canvas px-2.5 text-sm text-ink focus-visible:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void saveEdit(entry.id)}
+                            className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md bg-accent text-accent-ink"
+                            aria-label={t.common.save}
+                          >
+                            <Check className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md border border-hairline bg-surface text-ink-muted"
+                            aria-label={t.common.cancel}
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-start gap-2">
+                          {entry.priority && (
+                            <span
+                              className="text-accent font-mono text-sm leading-5 shrink-0"
+                              aria-label={t.today.priorityToggle}
+                            >
+                              ★
+                            </span>
+                          )}
+                          <p
+                            className={`text-sm leading-relaxed break-words ${
+                              isDone || isCancelled
+                                ? 'line-through text-ink-muted'
+                                : isMigrated
+                                  ? 'text-ink-muted italic'
+                                  : 'text-ink'
+                            }`}
+                          >
+                            {entry.content}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    {!isEditing && (
+                      <div className="flex items-center gap-0.5 shrink-0 pt-0.5 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void onUpdateEntry(entry.id, { priority: !entry.priority })
+                          }
+                          className={`inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md hover:bg-surface-muted transition-colors ${
+                            entry.priority ? 'text-accent' : 'text-ink-muted'
+                          }`}
+                          aria-label={t.today.priorityToggle}
+                        >
+                          <Star className={`h-3.5 w-3.5 ${entry.priority ? 'fill-current' : ''}`} />
+                        </button>
+                        {entry.type === 'task' && entry.status === 'open' && (
+                          <button
+                            type="button"
+                            onClick={() => void onMigrateEntryTomorrow(entry)}
+                            title={t.today.migrateTomorrow}
+                            aria-label={t.today.migrateTomorrow}
+                            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+                          >
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => startEdit(entry)}
+                          aria-label={t.common.edit}
+                          className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void onDeleteEntry(entry.id)}
+                          aria-label={t.common.delete}
+                          className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-danger transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Quiet Bullet Key */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted font-mono">
+            <span>{t.today.legendTask}</span>
+            <span>{t.today.legendDone}</span>
+            <span>{t.today.legendMigrated}</span>
+            <span>{t.today.legendEvent}</span>
+            <span>{t.today.legendNote}</span>
+            <span>{t.today.legendPriority}</span>
+          </div>
+        </section>
+
+        {/* Right: Habit Quick-Tap (< 10 seconds!) (5 cols) */}
+        <aside className="lg:col-span-5 space-y-4">
+          <div className="flex items-end justify-between gap-2">
+            <div>
+              <h2 className="font-display text-xl font-semibold text-ink">
+                {t.today.habitsHeading}
+              </h2>
+              <p className="text-xs text-ink-muted">{t.today.habitsSpeedHint}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenHabitsTab}
+              className="text-xs font-semibold text-accent hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+            >
+              {t.nav.habits}
+            </button>
+          </div>
+
+          {activeHabits.length === 0 ? (
+            <div className="rounded-xl border border-hairline bg-surface p-6 space-y-4">
+              <p className="text-sm text-ink-muted">{t.today.habitsEmpty}</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void onCreateStarterHabits()}
+                  className="min-h-[42px] rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover transition-colors whitespace-nowrap"
+                >
+                  {t.today.createStarterHabits}
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenNewHabit}
+                  className="min-h-[42px] rounded-lg border border-hairline bg-surface-muted px-4 py-2 text-sm font-semibold text-ink hover:bg-hairline/70 transition-colors whitespace-nowrap"
+                >
+                  {t.today.createHabit}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-hairline bg-surface divide-y divide-hairline">
+              {activeHabits.map((habit) => {
+                const todayLog = habit.logs.find((l) => l.logDate === selectedDate);
+                const selectedLevelId = todayLog?.levelId ?? null;
+
+                return (
+                  <div key={habit.id} className="p-4 space-y-2.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-sm font-semibold text-ink truncate">
+                        {habit.name}
+                      </span>
+                      {selectedLevelId !== null && (
+                        <button
+                          type="button"
+                          onClick={() => void onSetHabitLog(habit.id, selectedDate, null)}
+                          className="text-xs text-ink-muted hover:text-ink underline-offset-4 hover:underline whitespace-nowrap shrink-0"
+                        >
+                          {t.today.clearDay}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {habit.levels.map((lvl) => {
+                        const active = selectedLevelId === lvl.id;
+                        return (
+                          <button
+                            key={lvl.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              void onSetHabitLog(habit.id, selectedDate, active ? null : lvl.id)
+                            }
+                            style={
+                              active && !highContrastSymbols
+                                ? {
+                                    backgroundColor: lvl.color,
+                                    borderColor: lvl.color,
+                                    color: isLightColor(lvl.color) ? '#1E1D1A' : '#FFFFFF',
+                                  }
+                                : undefined
+                            }
+                            className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-all active:scale-[0.97] whitespace-nowrap shrink-0 ${
+                              active
+                                ? highContrastSymbols
+                                  ? 'border-ink bg-ink text-canvas'
+                                  : ''
+                                : 'border-hairline bg-canvas text-ink hover:bg-surface-muted'
+                            }`}
+                          >
+                            <span
+                              className="inline-flex h-4 w-4 items-center justify-center text-xs font-bold leading-none"
+                              style={
+                                !active && !highContrastSymbols
+                                  ? { color: lvl.color }
+                                  : undefined
+                              }
+                              aria-hidden="true"
+                            >
+                              {lvl.symbol}
+                            </span>
+                            <span>{lvl.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
