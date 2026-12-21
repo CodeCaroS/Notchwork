@@ -155,3 +155,10 @@ declare module '@codecaros/joinery-react' {
     children?: ReactNode;
   }): JSX.Element;
 }
+
+declare module '@codecaros/joinery-core/behaviors/view.js' {
+  export function changeView(
+    update: () => void,
+    options?: { direction?: 'forward' | 'back' },
+  ): Promise<void>;
+}

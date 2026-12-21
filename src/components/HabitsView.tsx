@@ -86,8 +86,8 @@ export function HabitsView({
       {/* Header row */}
       <div className="flex flex-col gap-3 border-b border-hairline pb-4 sm:gap-4 sm:pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight text-ink">
-            {t.habits.title}
+          <h1 className="nw-title m-0 text-ink">
+            <span className="nw-marked">{t.habits.title}</span>
           </h1>
           <p className="mt-1.5 hidden text-sm text-ink-muted max-w-[60ch] sm:block">
             {t.habits.subtitle}
