@@ -24,6 +24,8 @@ import {
   deleteHabit,
   deleteUserAccount,
   getAllUserDataForExport,
+  getReflection,
+  saveReflection,
   getFutureMonthCounts,
   getOrCreateUser,
   listBingoCellsForYear,
@@ -75,6 +77,14 @@ const updateEntrySchema = z.object({
   priority: z.boolean().optional(),
   entryDate: z.string().regex(DATE_RE).optional(),
 });
+
+const reflectionSchema = z
+  .object({
+    date: z.string().regex(DATE_RE),
+    morning: z.string().max(2000).optional(),
+    evening: z.string().max(2000).optional(),
+  })
+  .refine((v) => v.morning !== undefined || v.evening !== undefined, { message: 'Nothing to save.' });
 
 const migrateBulkSchema = z.object({
   taskIds: z.array(z.number().int().positive()).min(1).max(200),
@@ -279,6 +289,17 @@ function buildMarkdownExport(
         const prefix = formatEntryBulletMarkdown(item.type, item.status, item.priority);
         lines.push(`${prefix}${item.content}`);
       }
+      lines.push('');
+    }
+  }
+
+  if (data.reflections.length > 0) {
+    lines.push(locale === 'en' ? '## Reflection' : '## Rückblick');
+    lines.push('');
+    for (const r of data.reflections) {
+      lines.push(`### ${r.reflectionDate}`);
+      if (r.morning) lines.push(`- ${locale === 'en' ? 'Morning' : 'Morgens'}: ${r.morning}`);
+      if (r.evening) lines.push(`- ${locale === 'en' ? 'Evening' : 'Abends'}: ${r.evening}`);
       lines.push('');
     }
   }
@@ -893,6 +914,40 @@ async function createServer() {
   });
 
   // Future preview (next 6 months entry counts)
+  app.get('/api/reflections', requireAuth, async (req: AuthRequest, res) => {
+    const date = typeof req.query.date === 'string' ? req.query.date : '';
+    if (!DATE_RE.test(date)) {
+      res.status(400).json({ error: 'Invalid date.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      res.json({ reflection: await getReflection(user.id, date) });
+    } catch (error) {
+      console.error('GET /api/reflections failed:', error);
+      res.status(500).json({ error: 'Failed to load reflection.' });
+    }
+  });
+
+  app.put('/api/reflections', requireAuth, async (req: AuthRequest, res) => {
+    const parsed = reflectionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid reflection.' });
+      return;
+    }
+    try {
+      const user = await resolveUser(req);
+      const { date, morning, evening } = parsed.data;
+      const patch: { morning?: string; evening?: string } = {};
+      if (morning !== undefined) patch.morning = morning;
+      if (evening !== undefined) patch.evening = evening;
+      res.json({ reflection: await saveReflection(user.id, date, patch) });
+    } catch (error) {
+      console.error('PUT /api/reflections failed:', error);
+      res.status(500).json({ error: 'Failed to save reflection.' });
+    }
+  });
+
   app.get('/api/future', requireAuth, async (req: AuthRequest, res) => {
     const startRaw = typeof req.query.start === 'string' ? req.query.start : new Date().toISOString().slice(0, 7);
     if (!MONTH_RE.test(startRaw)) {

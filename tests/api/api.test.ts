@@ -195,6 +195,29 @@ describe.skipIf(!run)('API', () => {
     expect(march).toEqual([expect.objectContaining({ content: 'Fahrrad', status: 'open' })]);
   });
 
+  it('saves the morning and evening reflection per day', async () => {
+    const { cookie } = await signIn('ruth@example.com');
+    const empty = await (await api('/api/reflections?date=2026-12-21', cookie)).json();
+    expect(empty.reflection).toMatchObject({ morning: '', evening: '' });
+
+    const put = (body: object) =>
+      api('/api/reflections', cookie, { method: 'PUT', body: JSON.stringify(body) });
+    expect((await put({ date: '2026-12-21', morning: 'Steuer fertig machen' })).status).toBe(200);
+    expect((await put({ date: '2026-12-21', evening: 'Ruhiger Tag' })).status).toBe(200);
+    expect((await put({ date: '2026-12-21' })).status).toBe(400);
+    expect((await put({ date: '21.12.2026', morning: 'x' })).status).toBe(400);
+
+    const back = await (await api('/api/reflections?date=2026-12-21', cookie)).json();
+    expect(back.reflection).toMatchObject({ morning: 'Steuer fertig machen', evening: 'Ruhiger Tag' });
+
+    const other = await signIn('sven@example.com');
+    const foreign = await (await api('/api/reflections?date=2026-12-21', other.cookie)).json();
+    expect(foreign.reflection.morning).toBe('');
+
+    const md = await (await api('/api/export?format=markdown', cookie)).text();
+    expect(md).toContain('Ruhiger Tag');
+  });
+
   it('validates entry input', async () => {
     const { cookie } = await signIn('val@example.com');
     const bad = [

@@ -247,6 +247,23 @@ export const collectionItems = pgTable(
   ],
 );
 
+// Daily reflection: a morning line (what matters today) and an evening line
+// (what went well, what to keep). One row per user and day.
+export const reflections = pgTable(
+  'reflections',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reflectionDate: text('reflection_date').notNull(), // YYYY-MM-DD
+    morning: text('morning').notNull().default(''),
+    evening: text('evening').notNull().default(''),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('reflections_user_date_uq').on(table.userId, table.reflectionDate)],
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   entries: many(entries),
   habits: many(habits),

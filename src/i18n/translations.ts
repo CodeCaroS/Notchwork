@@ -135,6 +135,22 @@ export const translations = {
       deleteConfirmBody:
         'Die Gewohnheit und alle zugehörigen Jahreseinträge werden unwiderruflich gelöscht.',
     },
+    reflection: {
+      title: 'Rückblick',
+      saving: 'Speichert…',
+      saved: 'Gespeichert',
+      error: 'Nicht gespeichert, bitte erneut versuchen',
+      morning: {
+        label: 'Morgens',
+        prompt: 'Was ist heute wirklich wichtig?',
+        placeholder: 'Eine Zeile reicht.',
+      },
+      evening: {
+        label: 'Abends',
+        prompt: 'Was lief gut? Was nimmst du mit?',
+        placeholder: 'Eine Zeile reicht.',
+      },
+    },
     month: {
       title: 'Monatsübersicht',
       subtitle: 'Tage mit Einträgen im Überblick und Übernahme offener Aufgaben.',
@@ -435,6 +451,22 @@ export const translations = {
       deleteConfirmTitle: 'Delete habit?',
       deleteConfirmBody:
         'This habit and all logged days in every year grid will be permanently deleted.',
+    },
+    reflection: {
+      title: 'Reflection',
+      saving: 'Saving…',
+      saved: 'Saved',
+      error: 'Not saved, please try again',
+      morning: {
+        label: 'Morning',
+        prompt: 'What really matters today?',
+        placeholder: 'One line is enough.',
+      },
+      evening: {
+        label: 'Evening',
+        prompt: 'What went well? What do you take with you?',
+        placeholder: 'One line is enough.',
+      },
     },
     month: {
       title: 'Monthly overview',

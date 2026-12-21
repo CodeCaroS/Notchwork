@@ -9,6 +9,7 @@ import {
   habitLevels,
   habitLogs,
   habits,
+  reflections,
   users,
 } from './schema.ts';
 import type { EntryStatus, EntryType, Locale, ThemeMode } from '../shared/types.ts';
@@ -757,8 +758,19 @@ export async function getAllUserDataForExport(userId: number) {
       .where(eq(collectionItems.userId, userId))
       .orderBy(asc(collectionItems.sortOrder), asc(collectionItems.id));
 
+    const allReflections = await db
+      .select({
+        reflectionDate: reflections.reflectionDate,
+        morning: reflections.morning,
+        evening: reflections.evening,
+      })
+      .from(reflections)
+      .where(eq(reflections.userId, userId))
+      .orderBy(desc(reflections.reflectionDate));
+
     return {
       user,
+      reflections: allReflections,
       entries: allEntries,
       habits: allHabits,
       levels: allLevels,
@@ -769,6 +781,49 @@ export async function getAllUserDataForExport(userId: number) {
     };
   } catch (error) {
     wrapDbError('getAllUserDataForExport', error);
+  }
+}
+
+export async function getReflection(userId: number, date: string) {
+  try {
+    const [row] = await db
+      .select({
+        reflectionDate: reflections.reflectionDate,
+        morning: reflections.morning,
+        evening: reflections.evening,
+        updatedAt: reflections.updatedAt,
+      })
+      .from(reflections)
+      .where(and(eq(reflections.userId, userId), eq(reflections.reflectionDate, date)))
+      .limit(1);
+    return row ?? { reflectionDate: date, morning: '', evening: '', updatedAt: null };
+  } catch (error) {
+    wrapDbError('getReflection', error);
+  }
+}
+
+export async function saveReflection(
+  userId: number,
+  date: string,
+  patch: { morning?: string; evening?: string },
+) {
+  try {
+    const [row] = await db
+      .insert(reflections)
+      .values({ userId, reflectionDate: date, morning: patch.morning ?? '', evening: patch.evening ?? '' })
+      .onConflictDoUpdate({
+        target: [reflections.userId, reflections.reflectionDate],
+        set: { ...patch, updatedAt: new Date() },
+      })
+      .returning({
+        reflectionDate: reflections.reflectionDate,
+        morning: reflections.morning,
+        evening: reflections.evening,
+        updatedAt: reflections.updatedAt,
+      });
+    return row;
+  } catch (error) {
+    wrapDbError('saveReflection', error);
   }
 }
 

@@ -24,6 +24,7 @@ import { getTranslations } from '../i18n/translations.ts';
 import { BulletSymbol } from './BulletSymbol.tsx';
 import { parseRapidLog } from '../lib/rapidLog.ts';
 import { useDotGrid } from '../hooks/useDotGrid.ts';
+import { ReflectionCard } from './ReflectionCard.tsx';
 
 interface TodayViewProps {
   locale: Locale;
@@ -625,6 +626,8 @@ export function TodayView({
             <span>{t.today.legendNote}</span>
             <span>{t.today.legendPriority}</span>
           </div>
+
+          <ReflectionCard date={selectedDate} locale={locale} />
         </section>
 
         {/* Right: Habit Quick-Tap (< 10 seconds!) (5 cols) */}
