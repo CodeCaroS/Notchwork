@@ -86,7 +86,7 @@ export async function updateUserPreferences(
 }
 
 /**
- * Deletes the sign-in identity. Sessions, linked Google/Apple accounts and the
+ * Deletes the sign-in identity. Sessions, linked Google accounts and the
  * journal user row (with all its data) are removed via ON DELETE CASCADE.
  */
 export async function deleteUserAccount(authUserId: string) {

@@ -4,7 +4,7 @@ A digital bullet journal: a "Heute" page with rapid logging, habits with levels 
 
 ## Sign-in
 
-notchwork signs people in with Google or Apple only. Authentication runs on our own server ([Better Auth](https://www.better-auth.com)): sessions and linked accounts are stored in the app's Postgres database, the browser only gets an httpOnly session cookie, and all OAuth secrets stay in server environment variables. Sign-in buttons appear only for providers whose credentials are configured.
+notchwork signs people in with Google only (Sign in with Apple was dropped: it needs a paid Apple Developer account). Authentication runs on our own server ([Better Auth](https://www.better-auth.com)): sessions and linked accounts are stored in the app's Postgres database, the browser only gets an httpOnly session cookie, and all OAuth secrets stay in server environment variables.
 
 ## Run with Docker
 
@@ -23,7 +23,7 @@ Prerequisites: Node.js 22+ and a Postgres database.
 3. Tables are created automatically on start (migrations in `drizzle/`)
 4. Start the app: `npm run dev` (serves on http://localhost:3000)
 
-For Google sign-in on localhost, add `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI of the OAuth client. Apple does not accept localhost; test Apple on a deployed https URL.
+For Google sign-in on localhost, add `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI of the OAuth client.
 
 Planned work is tracked in the GitHub issues.
 

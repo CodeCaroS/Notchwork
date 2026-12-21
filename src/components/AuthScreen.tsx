@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Apple, BookOpen, Moon, Sun } from 'lucide-react';
+import { BookOpen, Moon, Sun } from 'lucide-react';
 import type { Locale, ThemeMode } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { signInWith, type SocialProvider } from '../lib/auth-client.ts';
@@ -32,12 +32,12 @@ export function AuthScreen({
 
   useEffect(() => {
     fetch('/api/auth-providers')
-      .then((res) => (res.ok ? res.json() : { google: false, apple: false }))
+      .then((res) => (res.ok ? res.json() : { google: false }))
       .then((data: Record<SocialProvider, boolean>) => setProviders(data))
-      .catch(() => setProviders({ google: false, apple: false }));
+      .catch(() => setProviders({ google: false }));
   }, []);
 
-  // Redirects to Google or Apple; the server sets the session cookie on return.
+  // Redirects to Google; the server sets the session cookie on return.
   const handleSignIn = async (provider: SocialProvider) => {
     setMessage(null);
     setBusy(provider);
@@ -56,7 +56,7 @@ export function AuthScreen({
     }
   };
 
-  const noProviders = providers !== null && !providers.google && !providers.apple;
+  const noProviders = providers !== null && !providers.google;
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
@@ -150,18 +150,6 @@ export function AuthScreen({
                     onClick={() => void handleSignIn('google')}
                   >
                     {t.auth.googleCta}
-                  </Button>
-                )}
-                {providers?.apple && (
-                  <Button
-                    variant="secondary"
-                    className="w-full"
-                    loading={busy === 'apple'}
-                    disabled={busy !== null && busy !== 'apple'}
-                    onClick={() => void handleSignIn('apple')}
-                  >
-                    <Apple className="inline h-5 w-5 align-[-4px] mr-2" aria-hidden="true" />
-                    {t.auth.appleCta}
                   </Button>
                 )}
                 {providers === null && <p className="text-sm text-ink-muted">{t.common.loading}</p>}
