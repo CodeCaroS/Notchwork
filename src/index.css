@@ -37,6 +37,12 @@
 }
 
 @layer base {
+  /* Keep room for the scrollbar on every page, so the layout does not jump
+     sideways when a page grows taller than the window. */
+  html {
+    scrollbar-gutter: stable;
+  }
+
   html,
   body {
     background-color: var(--nw-canvas);
