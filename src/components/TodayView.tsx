@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   ChevronLeft,
@@ -22,6 +22,7 @@ import type {
 import { addDaysISO, formatDateISO, parseDateISO } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { BulletSymbol } from './BulletSymbol.tsx';
+import { parseRapidLog } from '../lib/rapidLog.ts';
 
 interface TodayViewProps {
   locale: Locale;
@@ -89,7 +90,10 @@ export function TodayView({
   const [content, setContent] = useState('');
   const [type, setType] = useState<EntryType>('task');
   const [priority, setPriority] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [pendingSaves, setPendingSaves] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Saves run one after another, so entries keep the order they were typed in.
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState('');
 
@@ -128,29 +132,13 @@ export function TodayView({
   }, [activeHabits, selectedDate]);
 
   const handleInputChange = (val: string) => {
-    if (content === '' && val === '- ') {
-      setType('note');
-      setContent('');
-      return;
-    }
-    if (content === '' && (val === 'o ' || val === 'O ')) {
-      setType('event');
-      setContent('');
-      return;
-    }
-    if (content === '' && val === '. ') {
-      setType('task');
-      setContent('');
-      return;
-    }
-    if (content === '' && val === '* ') {
-      setType('task');
-      setPriority(true);
-      setContent('');
-      return;
-    }
     setContent(val);
   };
+
+  // What the current line would be saved as; drives the type and priority toggles.
+  const preview = parseRapidLog(content, { type, priority });
+  const effectiveType = preview?.type ?? type;
+  const effectivePriority = preview?.priority ?? priority;
 
   const handleCopyDayMarkdown = async () => {
     const lines: string[] = [`## ${selectedDate}`];
@@ -191,41 +179,38 @@ export function TodayView({
   const progressRatio = totalUnits > 0 ? Math.min(1, doneUnits / totalUnits) : 0;
   const ringCircumference = 2 * Math.PI * 16;
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const raw = content.trim();
-    if (!raw) return;
-    let finalType = type;
-    let finalContent = raw;
-    let finalPriority = priority;
-    let createAsDone = false;
+    const parsed = parseRapidLog(content, { type, priority });
+    if (!parsed) return;
 
-    if (raw.startsWith('x ') || raw.startsWith('X ')) {
-      finalType = 'task';
-      finalContent = raw.slice(2).trim();
-      createAsDone = true;
-    } else if (raw.startsWith('* ')) {
-      finalPriority = true;
-      finalContent = raw.slice(2).trim();
-    }
-    if (!finalContent) return;
+    // Clear right away so the next entry can be typed while this one saves.
+    const raw = content;
+    setContent('');
+    setType('task');
+    setPriority(false);
+    inputRef.current?.focus();
 
-    setSubmitting(true);
-    try {
-      const created = await onAddEntry({
-        entryDate: selectedDate,
-        type: finalType,
-        content: finalContent,
-        priority: finalPriority,
-      });
-      if (created && createAsDone) {
-        await onUpdateEntry(created.id, { status: 'done' });
+    setPendingSaves((n) => n + 1);
+    const date = selectedDate;
+    saveQueue.current = saveQueue.current.then(async () => {
+      try {
+        const created = await onAddEntry({
+          entryDate: date,
+          type: parsed.type,
+          content: parsed.content,
+          priority: parsed.priority,
+        });
+        if (!created) {
+          // Give the text back instead of losing it.
+          setContent((current) => (current ? current : raw));
+        } else if (parsed.done) {
+          await onUpdateEntry(created.id, { status: 'done' });
+        }
+      } finally {
+        setPendingSaves((n) => n - 1);
       }
-      setContent('');
-      setPriority(false);
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   const handleCycleStatus = (entry: JournalEntry) => {
@@ -403,7 +388,7 @@ export function TodayView({
         <section className="lg:col-span-7 space-y-5">
           {/* Quick-add form */}
           <form
-            onSubmit={(e) => void handleSubmit(e)}
+            onSubmit={handleSubmit}
             className="rounded-xl border border-hairline bg-surface p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -419,8 +404,9 @@ export function TodayView({
                     key={item.id}
                     type="button"
                     onClick={() => setType(item.id)}
+                    aria-pressed={effectiveType === item.id}
                     className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      type === item.id
+                      effectiveType === item.id
                         ? 'bg-surface text-ink shadow-xs'
                         : 'text-ink-muted hover:text-ink'
                     }`}
@@ -436,21 +422,25 @@ export function TodayView({
               <button
                 type="button"
                 onClick={() => setPriority((p) => !p)}
-                aria-pressed={priority}
+                aria-pressed={effectivePriority}
                 className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  priority
+                  effectivePriority
                     ? 'border-accent bg-accent/10 text-accent'
                     : 'border-hairline bg-surface text-ink-muted hover:text-ink'
                 }`}
               >
-                <Star className={`h-3.5 w-3.5 ${priority ? 'fill-current' : ''}`} aria-hidden="true" />
+                <Star className={`h-3.5 w-3.5 ${effectivePriority ? 'fill-current' : ''}`} aria-hidden="true" />
                 <span>{t.today.priorityToggle}</span>
               </button>
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
+                ref={inputRef}
                 type="text"
+                aria-label={t.today.quickAddPlaceholder}
+                enterKeyHint="send"
+                autoComplete="off"
                 value={content}
                 onChange={(e) => handleInputChange(e.target.value)}
                 placeholder={t.today.quickAddPlaceholder}
@@ -459,7 +449,8 @@ export function TodayView({
               />
               <button
                 type="submit"
-                disabled={submitting || content.trim().length === 0}
+                disabled={content.trim().length === 0}
+                aria-busy={pendingSaves > 0 ? 'true' : undefined}
                 className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />

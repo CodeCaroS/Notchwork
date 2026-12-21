@@ -31,6 +31,9 @@
   --nw-canvas: var(--jn-color-paper);
   --nw-ink: var(--jn-color-ink);
   --nw-dot: color-mix(in srgb, var(--jn-color-ink) 11%, transparent);
+  /* Older names still used inline (progress ring, month and bingo marks). */
+  --nw-accent: var(--jn-color-accent);
+  --nw-hairline: var(--jn-color-line);
 }
 
 @layer base {
