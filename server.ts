@@ -302,10 +302,40 @@ async function createServer() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
+  const isProduction = process.env.NODE_ENV === 'production';
+  const servedOverHttps = (process.env.APP_URL || '').startsWith('https://');
+
+  // Strict CSP: only our own scripts, styles, fonts and API. Vite's dev server
+  // injects inline scripts for hot reload, so the CSP applies in production only.
+  const contentSecurityPolicy = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "manifest-src 'self'",
+    "worker-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self' https://accounts.google.com",
+    "frame-ancestors 'none'",
+    ...(servedOverHttps ? ['upgrade-insecure-requests'] : []),
+  ].join('; ');
+
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    if (isProduction) {
+      res.setHeader('Content-Security-Policy', contentSecurityPolicy);
+    }
+    if (servedOverHttps) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
 
@@ -942,8 +972,7 @@ async function createServer() {
   });
 
   // Vite dev middleware vs production static serve
-  const isProd = process.env.NODE_ENV === 'production';
-  if (!isProd) {
+  if (!isProduction) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
