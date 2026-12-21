@@ -1,10 +1,12 @@
-import dotenv from 'dotenv';
+import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
+import { toNodeHandler } from 'better-auth/node';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
+import { auth, enabledProviders } from './src/server/auth.ts';
 import { createRateLimiter } from './src/middleware/rateLimit.ts';
 import {
   clearBingoYear,
@@ -42,7 +44,6 @@ import {
 } from './src/db/queries.ts';
 import type { EntryStatus, EntryType, Locale, ThemeMode } from './src/shared/types.ts';
 
-dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -56,11 +57,6 @@ const preferencesSchema = z.object({
   locale: z.enum(['de', 'en']).optional(),
   theme: z.enum(['light', 'dark']).optional(),
   highContrastSymbols: z.boolean().optional(),
-});
-
-const authGuardSchema = z.object({
-  email: z.string().trim().email().max(254),
-  website: z.string().max(200).optional(), // honeypot field for bots
 });
 
 const createEntrySchema = z.object({
@@ -288,9 +284,9 @@ function buildMarkdownExport(
 }
 
 async function resolveUser(req: AuthRequest) {
-  const uid = req.user!.uid;
+  const uid = req.user!.id;
   const email = req.user!.email ?? '';
-  const displayName = typeof req.user!.name === 'string' ? req.user!.name : null;
+  const displayName = req.user!.name || null;
   return getOrCreateUser(uid, email, displayName);
 }
 
@@ -306,6 +302,9 @@ async function createServer() {
     next();
   });
 
+  // Better Auth must see the raw request body, so it is mounted before express.json().
+  app.all('/api/auth/*', toNodeHandler(auth));
+
   app.use(express.json({ limit: '256kb' }));
 
   const generalApiLimiter = createRateLimiter({
@@ -313,27 +312,12 @@ async function createServer() {
     maxRequests: 150,
     keyPrefix: 'api',
   });
-  const authLinkLimiter = createRateLimiter({
-    windowMs: 15 * 60_000,
-    maxRequests: 5,
-    keyPrefix: 'auth-link',
-  });
 
   app.use('/api', generalApiLimiter);
 
-  // Bot protection + strict rate-limiting gate for passwordless email-link sign-in requests
-  app.post('/api/auth/guard', authLinkLimiter, (req, res) => {
-    const parsed = authGuardSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Please provide a valid email address.' });
-      return;
-    }
-    if (parsed.data.website && parsed.data.website.trim().length > 0) {
-      // Honeypot triggered: silently reject bot
-      res.status(400).json({ error: 'Verification failed.' });
-      return;
-    }
-    res.json({ allowed: true });
+  // Which sign-in providers are configured on this server (for the login screen)
+  app.get('/api/auth-providers', (_req, res) => {
+    res.json(enabledProviders);
   });
 
   // User profile & preferences
@@ -935,8 +919,9 @@ async function createServer() {
   // One-click account & data deletion (GDPR Art. 17)
   app.delete('/api/account', requireAuth, async (req: AuthRequest, res) => {
     try {
-      const user = await resolveUser(req);
-      await deleteUserAccount(user.id);
+      await deleteUserAccount(req.user!.id);
+      res.clearCookie('better-auth.session_token');
+      res.clearCookie('__Secure-better-auth.session_token', { secure: true });
       res.json({ deleted: true });
     } catch (error) {
       console.error('DELETE /api/account failed:', error);

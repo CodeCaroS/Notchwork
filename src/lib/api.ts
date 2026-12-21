@@ -1,0 +1,11 @@
+/**
+ * Fetch wrapper for the notchwork API. Authentication rides on the httpOnly
+ * session cookie, so no token is ever handled in the browser.
+ */
+export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (typeof init.body === 'string' && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  return fetch(input, { ...init, headers, credentials: 'same-origin' });
+}

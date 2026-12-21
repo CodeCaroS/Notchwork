@@ -13,7 +13,7 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { authFetch } from '../lib/firebase.ts';
+import { authFetch } from '../lib/api.ts';
 import type { Locale, SearchResults, ThemeMode } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { BulletSymbol } from './BulletSymbol.tsx';

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, ilike, inArray, lt, lte, or } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
+  authUser,
   bingoCells,
   collectionItems,
   collections,
@@ -84,12 +85,16 @@ export async function updateUserPreferences(
   }
 }
 
-export async function deleteUserAccount(userId: number) {
+/**
+ * Deletes the sign-in identity. Sessions, linked Google/Apple accounts and the
+ * journal user row (with all its data) are removed via ON DELETE CASCADE.
+ */
+export async function deleteUserAccount(authUserId: string) {
   try {
     const [deleted] = await db
-      .delete(users)
-      .where(eq(users.id, userId))
-      .returning({ id: users.id });
+      .delete(authUser)
+      .where(eq(authUser.id, authUserId))
+      .returning({ id: authUser.id });
     return Boolean(deleted);
   } catch (error) {
     wrapDbError('deleteUserAccount', error);
