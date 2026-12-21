@@ -4,8 +4,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  CornerDownLeft,
   Pencil,
-  Plus,
   Search,
   Star,
   Trash2,
@@ -23,6 +23,7 @@ import { addDaysISO, formatDateISO, parseDateISO } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { BulletSymbol } from './BulletSymbol.tsx';
 import { parseRapidLog } from '../lib/rapidLog.ts';
+import { useDotGrid } from '../hooks/useDotGrid.ts';
 
 interface TodayViewProps {
   locale: Locale;
@@ -137,6 +138,19 @@ export function TodayView({
 
   // What the current line would be saved as; drives the type and priority toggles.
   const preview = parseRapidLog(content, { type, priority });
+  const [dotGrid] = useDotGrid();
+  // Phones have no hover: tapping a line shows its tools.
+  const [activeLineId, setActiveLineId] = useState<number | null>(null);
+  const typeLabels: Record<EntryType, string> = {
+    task: t.today.typeTask,
+    event: t.today.typeEvent,
+    note: t.today.typeNote,
+  };
+  const pageHeading = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'de-DE', {
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+  }).format(parseDateISO(selectedDate));
   const effectiveType = preview?.type ?? type;
   const effectivePriority = preview?.priority ?? priority;
 
@@ -386,55 +400,180 @@ export function TodayView({
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
         {/* Left: Bullet Journal Rapid Log (7 cols) */}
         <section className="lg:col-span-7 space-y-5">
-          {/* Quick-add form */}
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-xl border border-hairline bg-surface p-4 space-y-3"
+          {/* The daily log as a notebook page: entries are lines on the dot grid,
+              signifiers sit in their own column, and the next line is where you write. */}
+          <div
+            className="nw-page rounded-xl border border-hairline bg-surface"
+            data-grid={dotGrid ? 'on' : 'off'}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1 rounded-lg bg-surface-muted p-1">
-                {(
-                  [
-                    { id: 'task', glyph: '•', label: t.today.typeTask },
-                    { id: 'event', glyph: '○', label: t.today.typeEvent },
-                    { id: 'note', glyph: '–', label: t.today.typeNote },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setType(item.id)}
-                    aria-pressed={effectiveType === item.id}
-                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      effectiveType === item.id
-                        ? 'bg-surface text-ink shadow-xs'
-                        : 'text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    <span className="font-mono font-bold" aria-hidden="true">
-                      {item.glyph}
-                    </span>
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </div>
+            <p className="nw-line px-3 sm:px-4 font-bold text-ink tabular-nums">
+              <span>{pageHeading}</span>
+            </p>
 
+            {loading ? (
+              <div className="px-4 pb-6 space-y-3" aria-busy="true">
+                <div className="h-6 w-2/3 rounded bg-surface-muted animate-pulse" />
+                <div className="h-6 w-1/2 rounded bg-surface-muted animate-pulse" />
+              </div>
+            ) : (
+              <ul className="list-none m-0 p-0" aria-label={t.today.logLabel}>
+                {entries.map((entry) => {
+                  const isDone = entry.type === 'task' && entry.status === 'done';
+                  const isMigrated =
+                    entry.type === 'task' && (entry.status === 'migrated' || entry.status === 'scheduled');
+                  const isCancelled = entry.type === 'task' && entry.status === 'cancelled';
+                  const isEditing = editingId === entry.id;
+
+                  return (
+                    <li
+                      key={entry.id}
+                      className="group nw-line items-start gap-1 px-1 sm:px-2 hover:bg-surface-muted/40 transition-colors"
+                    >
+                      <span
+                        className="nw-signifier text-accent"
+                        aria-label={entry.priority ? t.today.priorityToggle : undefined}
+                      >
+                        {entry.priority ? '*' : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCycleStatus(entry)}
+                        disabled={entry.type !== 'task'}
+                        title={entry.type === 'task' ? t.today.cycleHint : undefined}
+                        className={`nw-bullet ${
+                          entry.type === 'task' ? 'hover:bg-surface-muted cursor-pointer' : 'cursor-default'
+                        } ${isMigrated || isCancelled ? 'text-ink-muted' : 'text-ink'}`}
+                      >
+                        <BulletSymbol type={entry.type} status={entry.status} />
+                      </button>
+
+                      <div className="min-w-0 flex-1">
+                        {isEditing ? (
+                          <div className="flex items-center gap-2 py-1">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={editingText}
+                              aria-label={t.common.edit}
+                              onChange={(e) => setEditingText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') void saveEdit(entry.id);
+                                if (e.key === 'Escape') setEditingId(null);
+                              }}
+                              className="flex-1 min-h-[38px] rounded-md border border-accent bg-canvas px-2.5 text-sm text-ink focus-visible:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void saveEdit(entry.id)}
+                              className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md bg-accent text-accent-ink"
+                              aria-label={t.common.save}
+                            >
+                              <Check className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md border border-hairline bg-surface text-ink-muted"
+                              aria-label={t.common.cancel}
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <p
+                            onClick={() => setActiveLineId((id) => (id === entry.id ? null : entry.id))}
+                            className={`nw-text break-words cursor-text ${
+                              isCancelled
+                                ? 'line-through text-ink-muted'
+                                : isMigrated
+                                  ? 'text-ink-muted'
+                                  : isDone
+                                    ? 'text-ink-muted'
+                                    : entry.type === 'note'
+                                      ? 'text-ink-muted'
+                                      : 'text-ink'
+                            }`}
+                          >
+                            {entry.content}
+                          </p>
+                        )}
+                      </div>
+
+                      {!isEditing && (
+                        <div
+                          className={`items-center gap-0.5 shrink-0 self-center sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity ${
+                            activeLineId === entry.id ? 'flex' : 'hidden'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => void onUpdateEntry(entry.id, { priority: !entry.priority })}
+                            className={`inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md hover:bg-surface-muted transition-colors ${
+                              entry.priority ? 'text-accent' : 'text-ink-muted'
+                            }`}
+                            aria-label={t.today.priorityToggle}
+                            aria-pressed={entry.priority}
+                          >
+                            <Star className={`h-3.5 w-3.5 ${entry.priority ? 'fill-current' : ''}`} />
+                          </button>
+                          {entry.type === 'task' && entry.status === 'open' && (
+                            <button
+                              type="button"
+                              onClick={() => void onMigrateEntryTomorrow(entry)}
+                              title={t.today.migrateTomorrow}
+                              aria-label={t.today.migrateTomorrow}
+                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+                            >
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => startEdit(entry)}
+                            aria-label={t.common.edit}
+                            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteEntry(entry.id)}
+                            aria-label={t.common.delete}
+                            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-danger transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {/* The next empty line of the page: write here. */}
+            <form onSubmit={handleSubmit} className="nw-line items-center gap-1 px-1 sm:px-2 pb-2">
               <button
                 type="button"
                 onClick={() => setPriority((p) => !p)}
                 aria-pressed={effectivePriority}
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  effectivePriority
-                    ? 'border-accent bg-accent/10 text-accent'
-                    : 'border-hairline bg-surface text-ink-muted hover:text-ink'
-                }`}
+                aria-label={t.today.priorityToggle}
+                title={t.today.priorityToggle}
+                className={`nw-signifier rounded hover:bg-surface-muted ${effectivePriority ? 'text-accent' : 'text-ink-muted/50'}`}
               >
-                <Star className={`h-3.5 w-3.5 ${effectivePriority ? 'fill-current' : ''}`} aria-hidden="true" />
-                <span>{t.today.priorityToggle}</span>
+                *
               </button>
-            </div>
-
-            <div className="flex flex-row gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setType((current) => (current === 'task' ? 'event' : current === 'event' ? 'note' : 'task'))
+                }
+                aria-label={`${t.today.typeLabel}: ${typeLabels[effectiveType]}`}
+                title={t.today.typeCycleHint}
+                className="nw-bullet hover:bg-surface-muted text-ink"
+              >
+                <BulletSymbol type={effectiveType} status="open" />
+              </button>
               <input
                 ref={inputRef}
                 type="text"
@@ -443,166 +582,22 @@ export function TodayView({
                 autoComplete="off"
                 value={content}
                 onChange={(e) => handleInputChange(e.target.value)}
-                placeholder={t.today.quickAddPlaceholder}
+                placeholder={t.today.newLinePlaceholder}
                 maxLength={2000}
-                className="min-w-0 flex-1 min-h-[46px] rounded-lg border border-hairline bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted/75 focus-visible:outline-2 focus-visible:outline-accent"
+                className="nw-text min-w-0 flex-1 min-h-[40px] bg-transparent border-0 border-b border-dashed border-hairline px-1 text-ink placeholder:text-ink-muted/70 focus-visible:outline-none focus-visible:border-accent"
               />
               <button
                 type="submit"
                 disabled={content.trim().length === 0}
                 aria-busy={pendingSaves > 0 ? 'true' : undefined}
-                className="inline-flex min-h-[46px] min-w-[46px] items-center justify-center gap-1.5 rounded-lg bg-accent px-3 sm:px-5 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                aria-label={t.today.addButton}
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-ink hover:bg-surface-muted disabled:opacity-30 transition-colors"
               >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span className="sr-only sm:not-sr-only">{t.today.addButton}</span>
+                <CornerDownLeft className="h-4 w-4" aria-hidden="true" />
               </button>
-            </div>
-            <p className="text-[11px] font-mono text-ink-muted/85">{t.today.prefixHint}</p>
-          </form>
-
-          {/* Entries list */}
-          <div className="rounded-xl border border-hairline bg-surface divide-y divide-hairline">
-            {loading ? (
-              <div className="p-6 space-y-3">
-                <div className="h-10 rounded-lg bg-surface-muted animate-pulse" />
-                <div className="h-10 rounded-lg bg-surface-muted animate-pulse" />
-                <div className="h-10 rounded-lg bg-surface-muted animate-pulse" />
-              </div>
-            ) : entries.length === 0 ? (
-              <div className="dot-paper px-6 py-12 text-center space-y-1.5">
-                <p className="text-sm font-semibold text-ink">{t.today.emptyEntries}</p>
-                <p className="text-xs text-ink-muted">{t.today.emptyEntriesHint}</p>
-              </div>
-            ) : (
-              entries.map((entry) => {
-                const isDone = entry.type === 'task' && entry.status === 'done';
-                const isMigrated = entry.type === 'task' && entry.status === 'migrated';
-                const isCancelled = entry.type === 'task' && entry.status === 'cancelled';
-                const isEditing = editingId === entry.id;
-
-                return (
-                  <div
-                    key={entry.id}
-                    className="group flex items-start gap-2 px-3 py-2.5 sm:px-4 hover:bg-surface-muted/40 transition-colors"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleCycleStatus(entry)}
-                      disabled={entry.type !== 'task'}
-                      title={entry.type === 'task' ? t.today.cycleHint : undefined}
-                      className={`inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-lg transition-colors ${
-                        entry.type === 'task'
-                          ? 'hover:bg-surface-muted text-ink cursor-pointer'
-                          : 'text-ink-muted cursor-default'
-                      } ${isDone ? 'text-accent' : ''}`}
-                    >
-                      <BulletSymbol type={entry.type} status={entry.status} />
-                    </button>
-
-                    <div className="min-w-0 flex-1 pt-2">
-                      {isEditing ? (
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            autoFocus
-                            value={editingText}
-                            onChange={(e) => setEditingText(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') void saveEdit(entry.id);
-                              if (e.key === 'Escape') setEditingId(null);
-                            }}
-                            className="flex-1 min-h-[38px] rounded-md border border-accent bg-canvas px-2.5 text-sm text-ink focus-visible:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => void saveEdit(entry.id)}
-                            className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md bg-accent text-accent-ink"
-                            aria-label={t.common.save}
-                          >
-                            <Check className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingId(null)}
-                            className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md border border-hairline bg-surface text-ink-muted"
-                            aria-label={t.common.cancel}
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-start gap-2">
-                          {entry.priority && (
-                            <span
-                              className="text-accent font-mono text-sm leading-5 shrink-0"
-                              aria-label={t.today.priorityToggle}
-                            >
-                              ★
-                            </span>
-                          )}
-                          <p
-                            className={`text-sm leading-relaxed break-words ${
-                              isDone || isCancelled
-                                ? 'line-through text-ink-muted'
-                                : isMigrated
-                                  ? 'text-ink-muted italic'
-                                  : 'text-ink'
-                            }`}
-                          >
-                            {entry.content}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-
-                    {!isEditing && (
-                      <div className="flex items-center gap-0.5 shrink-0 pt-0.5 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void onUpdateEntry(entry.id, { priority: !entry.priority })
-                          }
-                          className={`inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md hover:bg-surface-muted transition-colors ${
-                            entry.priority ? 'text-accent' : 'text-ink-muted'
-                          }`}
-                          aria-label={t.today.priorityToggle}
-                        >
-                          <Star className={`h-3.5 w-3.5 ${entry.priority ? 'fill-current' : ''}`} />
-                        </button>
-                        {entry.type === 'task' && entry.status === 'open' && (
-                          <button
-                            type="button"
-                            onClick={() => void onMigrateEntryTomorrow(entry)}
-                            title={t.today.migrateTomorrow}
-                            aria-label={t.today.migrateTomorrow}
-                            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
-                          >
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => startEdit(entry)}
-                          aria-label={t.common.edit}
-                          className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void onDeleteEntry(entry.id)}
-                          aria-label={t.common.delete}
-                          className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-danger transition-colors"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
+            </form>
           </div>
+          <p className="text-[11px] font-mono text-ink-muted/85">{t.today.prefixHint}</p>
 
           {/* Quiet Bullet Key */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted font-mono">

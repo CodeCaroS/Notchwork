@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Download, FileJson, FileText, LogOut, Moon, Sun, Trash2 } from 'lucide-react';
 import { HoldButton } from '@codecaros/joinery-react';
+import { useDotGrid } from '../hooks/useDotGrid.ts';
 import type { Locale, ThemeMode, UserProfile } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
@@ -36,6 +37,7 @@ export function SettingsView({
   const t = getTranslations(locale);
   const [exporting, setExporting] = useState<'markdown' | 'json' | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [dotGrid, setDotGrid] = useDotGrid();
 
   const handleExportClick = async (fmt: 'markdown' | 'json') => {
     setExporting(fmt);
@@ -176,12 +178,13 @@ export function SettingsView({
 
         <div className="p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-0.5 max-w-md">
-            <h2 className="text-sm font-semibold text-ink">{t.account.symbolsLabel}</h2>
+            <h2 id="symbols-label" className="text-sm font-semibold text-ink">{t.account.symbolsLabel}</h2>
             <p className="text-xs text-ink-muted leading-relaxed">{t.account.symbolsDesc}</p>
           </div>
           <button
             type="button"
             role="switch"
+            aria-labelledby="symbols-label"
             aria-checked={highContrastSymbols}
             onClick={onToggleHighContrast}
             className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
@@ -193,6 +196,29 @@ export function SettingsView({
             <span
               className={`inline-block h-5 w-5 transform rounded-full bg-surface shadow-xs transition-transform ${
                 highContrastSymbols ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-0.5 max-w-md">
+            <h2 id="dot-grid-label" className="text-sm font-semibold text-ink">{t.account.dotGridLabel}</h2>
+            <p className="text-xs text-ink-muted leading-relaxed">{t.account.dotGridDesc}</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-labelledby="dot-grid-label"
+            aria-checked={dotGrid}
+            onClick={() => setDotGrid(!dotGrid)}
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
+              dotGrid ? 'border-accent bg-accent' : 'border-hairline bg-surface-muted'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-surface shadow-xs transition-transform ${
+                dotGrid ? 'translate-x-6' : 'translate-x-1'
               }`}
             />
           </button>
