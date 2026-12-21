@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '@codecaros/joinery-react';
 import { Download, Smartphone } from 'lucide-react';
 import { Sheet } from './Sheet.tsx';
 import { usePWAInstall } from '../hooks/usePWAInstall.ts';
@@ -23,28 +24,20 @@ export function PWAInstallButton({ locale, showUnavailableNote = false }: PWAIns
 
   if (isInstallable) {
     return (
-      <button
-        type="button"
-        onClick={() => void install()}
-        className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent whitespace-nowrap shrink-0"
-      >
+      <Button variant="primary" className="shrink-0" onClick={() => void install()}>
         <Download className="h-4 w-4" aria-hidden="true" />
         <span>{t.common.installApp}</span>
-      </button>
+      </Button>
     );
   }
 
   if (isIOS) {
     return (
       <>
-        <button
-          type="button"
-          onClick={() => setShowIOSGuide(true)}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-hairline bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent whitespace-nowrap shrink-0"
-        >
+        <Button variant="secondary" className="shrink-0" onClick={() => setShowIOSGuide(true)}>
           <Smartphone className="h-4 w-4" aria-hidden="true" />
           <span>{t.common.installIOS}</span>
-        </button>
+        </Button>
 
         {showIOSGuide && (
           <Sheet

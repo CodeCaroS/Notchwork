@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { Button } from '@codecaros/joinery-react';
 import {
   ArrowRight,
   ChevronLeft,
@@ -660,20 +661,12 @@ export function TodayView({
             <div className="rounded-xl border border-hairline bg-surface p-6 space-y-4">
               <p className="text-sm text-ink-muted">{t.today.habitsEmpty}</p>
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void onCreateStarterHabits()}
-                  className="min-h-[42px] rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover transition-colors whitespace-nowrap"
-                >
+                <Button variant="primary" onClick={() => void onCreateStarterHabits()}>
                   {t.today.createStarterHabits}
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenNewHabit}
-                  className="min-h-[42px] rounded-lg border border-hairline bg-surface-muted px-4 py-2 text-sm font-semibold text-ink hover:bg-hairline/70 transition-colors whitespace-nowrap"
-                >
+                </Button>
+                <Button variant="secondary" onClick={onOpenNewHabit}>
                   {t.today.createHabit}
-                </button>
+                </Button>
               </div>
             </div>
           ) : (

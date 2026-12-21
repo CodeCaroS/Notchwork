@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Button, Checkbox, TextField } from '@codecaros/joinery-react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Sheet } from './Sheet.tsx';
 import {
@@ -144,33 +145,27 @@ export function HabitEditorModal({
             )}
 
             <div>
-              <label htmlFor="habit-name" className="block text-sm font-semibold text-ink mb-1.5">
-                {t.habits.formName}
-              </label>
-              <input
+              <TextField
                 id="habit-name"
+                label={t.habits.formName}
                 type="text"
                 required
                 maxLength={80}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={t.habits.formNamePlaceholder}
-                className="w-full min-h-[44px] rounded-lg border border-hairline bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus-visible:outline-2 focus-visible:outline-accent"
               />
             </div>
 
             <div>
-              <label htmlFor="habit-desc" className="block text-sm font-semibold text-ink mb-1.5">
-                {t.habits.formDescription}
-              </label>
-              <input
+              <TextField
                 id="habit-desc"
+                label={t.habits.formDescription}
                 type="text"
                 maxLength={280}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={t.habits.formDescriptionPlaceholder}
-                className="w-full min-h-[44px] rounded-lg border border-hairline bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus-visible:outline-2 focus-visible:outline-accent"
               />
             </div>
 
@@ -178,14 +173,10 @@ export function HabitEditorModal({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-ink">{t.habits.formLevels}</span>
                 {levels.length < 6 && (
-                  <button
-                    type="button"
-                    onClick={handleAddLevel}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-hairline bg-surface-muted px-3 py-1 text-xs font-semibold text-ink hover:bg-hairline/70 transition-colors"
-                  >
+                  <Button variant="secondary" size="small" onClick={handleAddLevel}>
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{t.habits.formAddLevel}</span>
-                  </button>
+                  </Button>
                 )}
               </div>
 
@@ -265,15 +256,12 @@ export function HabitEditorModal({
             </div>
 
             {initial && (
-              <label className="flex items-center gap-3 pt-1 text-sm text-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={archived}
-                  onChange={(e) => setArchived(e.target.checked)}
-                  className="h-4 w-4 rounded border-hairline accent-[var(--nw-accent)]"
-                />
-                <span>{t.habits.formArchived}</span>
-              </label>
+              <Checkbox
+                id="habiteditormodal-check-1"
+                label={t.habits.formArchived}
+                checked={archived}
+                onChange={(checked) => setArchived(checked)}
+              />
             )}
 
             {initial && onDelete && (
@@ -292,21 +280,21 @@ export function HabitEditorModal({
                     <p className="text-sm font-semibold text-danger">{t.habits.deleteConfirmTitle}</p>
                     <p className="text-xs text-ink-muted">{t.habits.deleteConfirmBody}</p>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
+                      <Button
+                        variant="danger"
+                        size="small"
                         disabled={saving}
                         onClick={() => void handleDelete()}
-                        className="min-h-[38px] rounded-lg bg-danger px-4 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
                       >
                         {t.common.delete}
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="small"
                         onClick={() => setConfirmDelete(false)}
-                        className="min-h-[38px] rounded-lg border border-hairline bg-surface px-4 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted"
                       >
                         {t.common.cancel}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -315,20 +303,12 @@ export function HabitEditorModal({
           </div>
 
           <div className="sticky bottom-0 mt-5 flex items-center justify-end gap-3 border-t border-hairline bg-[var(--jn-color-raised)] pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[42px] rounded-lg border border-hairline bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted transition-colors"
-            >
+            <Button variant="secondary" onClick={onClose}>
               {t.common.cancel}
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="min-h-[42px] rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60 transition-colors"
-            >
+            </Button>
+            <Button variant="primary" type="submit" disabled={saving}>
               {saving ? t.common.loading : t.common.save}
-            </button>
+            </Button>
           </div>
         </form>
     </Sheet>

@@ -122,6 +122,33 @@ declare module '@codecaros/joinery-react' {
     },
   ): JSX.Element;
 
+  type FieldBase = { id: string; label: ReactNode; hint?: ReactNode; error?: ReactNode; className?: string };
+
+  export function TextField(
+    props: FieldBase & { width?: 'xs' | 's' | 'm' | 'full' } & (
+        | ({ multiline?: false } & Omit<import('react').InputHTMLAttributes<HTMLInputElement>, 'id' | 'className'>)
+        | ({ multiline: true } & Omit<import('react').TextareaHTMLAttributes<HTMLTextAreaElement>, 'id' | 'className'>)
+      ),
+  ): JSX.Element;
+
+  export function Select(
+    props: FieldBase & {
+      options: Array<{ value: string; label: ReactNode }>;
+      value?: string;
+      width?: 'xs' | 's' | 'm' | 'full';
+      onChange?: (value: string) => void;
+      disabled?: boolean;
+    },
+  ): JSX.Element;
+
+  export function Checkbox(
+    props: FieldBase & {
+      checked?: boolean;
+      onChange?: (checked: boolean) => void;
+      disabled?: boolean;
+    },
+  ): JSX.Element;
+
   export function StatusMessage(props: {
     tone?: 'info' | 'ok' | 'error';
     className?: string;
