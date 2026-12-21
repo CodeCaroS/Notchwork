@@ -164,6 +164,37 @@ describe.skipIf(!run)('API', () => {
     expect(list.entries[0]).toMatchObject({ content: 'Steuer', status: 'done', priority: true });
   });
 
+  it('migrates a task to today or schedules it into a later month', async () => {
+    const { cookie } = await signIn('mira@example.com');
+    const make = async (content: string) =>
+      (
+        await (
+          await api('/api/entries', cookie, {
+            method: 'POST',
+            body: JSON.stringify({ entryDate: '2026-11-03', type: 'task', content }),
+          })
+        ).json()
+      ).entry.id as number;
+    const keep = await make('Steuer');
+    const later = await make('Fahrrad');
+
+    const migrated = await api('/api/entries/migrate-bulk', cookie, {
+      method: 'POST',
+      body: JSON.stringify({ taskIds: [keep], targetDate: '2026-12-21' }),
+    });
+    expect(migrated.status).toBe(200);
+    const scheduled = await api('/api/entries/migrate-bulk', cookie, {
+      method: 'POST',
+      body: JSON.stringify({ taskIds: [later], targetDate: '2027-03-01', as: 'scheduled' }),
+    });
+    expect(scheduled.status).toBe(200);
+
+    const old = (await (await api('/api/entries?date=2026-11-03', cookie)).json()).entries;
+    expect(old.map((e: { status: string }) => e.status).sort()).toEqual(['migrated', 'scheduled']);
+    const march = (await (await api('/api/entries?date=2027-03-01', cookie)).json()).entries;
+    expect(march).toEqual([expect.objectContaining({ content: 'Fahrrad', status: 'open' })]);
+  });
+
   it('validates entry input', async () => {
     const { cookie } = await signIn('val@example.com');
     const bad = [

@@ -87,6 +87,15 @@
   padding-inline: 2px;
 }
 
+.nw-choice {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  min-height: 36px; padding-inline: 0.6rem;
+  border: 1px solid var(--nw-hairline); border-radius: var(--jn-radius-m);
+  background: var(--jn-color-paper); font-size: 0.875rem; color: var(--jn-color-ink);
+}
+.nw-choice:hover { background: var(--jn-color-soft); }
+.nw-choice:disabled { opacity: 0.5; }
+
 .nw-text { font-size: 1rem; line-height: var(--nw-grid, 24px); padding-block: 12px; margin: 0; }
 
 .nw-signifier {

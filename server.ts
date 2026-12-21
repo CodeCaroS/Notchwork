@@ -79,6 +79,7 @@ const updateEntrySchema = z.object({
 const migrateBulkSchema = z.object({
   taskIds: z.array(z.number().int().positive()).min(1).max(200),
   targetDate: z.string().regex(DATE_RE),
+  as: z.enum(['migrated', 'scheduled']).optional(),
 });
 
 const habitLevelInputSchema = z.object({
@@ -485,7 +486,12 @@ async function createServer() {
     }
     try {
       const user = await resolveUser(req);
-      const migrated = await migrateTasksBulk(user.id, parsed.data.taskIds, parsed.data.targetDate);
+      const migrated = await migrateTasksBulk(
+        user.id,
+        parsed.data.taskIds,
+        parsed.data.targetDate,
+        parsed.data.as,
+      );
       res.json({ migratedCount: migrated.length, entries: migrated });
     } catch (error) {
       console.error('POST /api/entries/migrate-bulk failed:', error);

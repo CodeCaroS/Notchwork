@@ -275,6 +275,8 @@ export async function migrateTasksBulk(
   userId: number,
   taskIds: number[],
   targetDate: string,
+  // 'scheduled' (<) when the task moves to a later month in the future log.
+  markAs: 'migrated' | 'scheduled' = 'migrated',
 ) {
   try {
     return await db.transaction(async (tx) => {
@@ -294,7 +296,7 @@ export async function migrateTasksBulk(
 
       await tx
         .update(entries)
-        .set({ status: 'migrated', updatedAt: new Date() })
+        .set({ status: markAs, updatedAt: new Date() })
         .where(
           and(
             eq(entries.userId, userId),

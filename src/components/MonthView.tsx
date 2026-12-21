@@ -15,6 +15,8 @@ interface MonthViewProps {
   onChangeMonth: (monthKey: string) => void;
   onOpenDate: (dateISO: string) => void;
   onMigrateBulk: (taskIds: number[], targetDate: string) => Promise<void>;
+  onScheduleTask: (taskId: number, targetDate: string) => Promise<void>;
+  onCancelTask: (taskId: number) => Promise<void>;
 }
 
 function shiftMonth(monthKey: string, delta: number): string {
@@ -33,12 +35,14 @@ export function MonthView({
   onChangeMonth,
   onOpenDate,
   onMigrateBulk,
+  onScheduleTask,
+  onCancelTask,
 }: MonthViewProps) {
   const t = getTranslations(locale);
   const [dotGrid] = useDotGrid();
   const todayISO = formatDateISO(new Date());
-  const [selectedTaskIds, setSelectedTaskIds] = useState<number[]>([]);
-  const [migrating, setMigrating] = useState(false);
+  const [busyIds, setBusyIds] = useState<number[]>([]);
+  const dateLocale = locale === 'en' ? 'en-GB' : 'de-DE';
 
   const [yearNum, monthNum] = monthKey.split('-').map(Number);
   const monthLabel = useMemo(() => {
@@ -75,28 +79,25 @@ export function MonthView({
   const openMonthCount = monthEntries.filter((e) => e.type === 'task' && e.status === 'open').length;
   const doneMonthCount = monthEntries.filter((e) => e.type === 'task' && e.status === 'done').length;
 
-  const toggleTask = (id: number) => {
-    setSelectedTaskIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
-  };
+  // The next six months, for scheduling a task into the future log.
+  const scheduleTargets = useMemo(() => {
+    const base = todayISO.slice(0, 7);
+    return Array.from({ length: 6 }, (_, i) => {
+      const key = shiftMonth(base, i + 1);
+      const [y, m] = key.split('-').map(Number);
+      return {
+        key,
+        label: new Date(y, m - 1, 1).toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' }),
+      };
+    });
+  }, [todayISO, dateLocale]);
 
-  const handleSelectAll = () => {
-    if (selectedTaskIds.length === openBacklog.length) {
-      setSelectedTaskIds([]);
-    } else {
-      setSelectedTaskIds(openBacklog.map((task) => task.id));
-    }
-  };
-
-  const handleMigrate = async () => {
-    if (selectedTaskIds.length === 0) return;
-    setMigrating(true);
+  const decide = async (id: number, action: () => Promise<void>) => {
+    setBusyIds((prev) => [...prev, id]);
     try {
-      await onMigrateBulk(selectedTaskIds, todayISO);
-      setSelectedTaskIds([]);
+      await action();
     } finally {
-      setMigrating(false);
+      setBusyIds((prev) => prev.filter((x) => x !== id));
     }
   };
 
@@ -213,66 +214,94 @@ export function MonthView({
           )}
         </section>
 
-        {/* Monthly log, task page: open tasks to migrate */}
+        {/* Monthly log, task page: migration. Every open task gets a deliberate
+            decision, as in the paper method: carry it over, schedule it into a
+            later month, or strike it because it is not worth it any more. */}
         <aside className="lg:col-span-5 space-y-6">
-          <div className="nw-page nw-page-month rounded-xl border border-hairline bg-surface px-5 space-y-4" data-grid={dotGrid ? 'on' : 'off'}>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-semibold text-ink">
-                {t.month.openQueueTitle}
-              </h2>
+          <section
+            className="nw-page nw-page-month rounded-xl border border-hairline bg-surface px-4 sm:px-5"
+            data-grid={dotGrid ? 'on' : 'off'}
+            aria-labelledby="migration-title"
+          >
+            <h2 id="migration-title" className="nw-line m-0 text-base font-bold text-ink">
+              {t.month.migrationTitle}
               {openBacklog.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleSelectAll}
-                  className="text-xs font-semibold text-ink-muted hover:text-ink underline-offset-4 hover:underline whitespace-nowrap"
-                >
-                  {t.month.selectAll}
-                </button>
+                <span className="ml-2 font-mono text-xs font-normal text-ink-muted tabular-nums">
+                  {openBacklog.length}
+                </span>
               )}
-            </div>
+            </h2>
+            <p className="m-0 pb-3 text-sm text-ink-muted">
+              {openBacklog.length === 0 ? t.month.openQueueEmpty : t.month.migrationHint}
+            </p>
 
-            {openBacklog.length === 0 ? (
-              <p className="text-sm text-ink-muted">{t.month.openQueueEmpty}</p>
-            ) : (
-              <>
-                <ul className="divide-y divide-hairline max-h-64 overflow-y-auto">
-                  {openBacklog.map((task) => {
-                    const checked = selectedTaskIds.includes(task.id);
-                    return (
-                      <li key={task.id}>
-                        <label className="flex items-start gap-3 py-2.5 cursor-pointer hover:bg-surface-muted/40 rounded px-1">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleTask(task.id)}
-                            className="mt-1 h-4 w-4 rounded border-hairline accent-[var(--nw-accent)]"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm text-ink break-words">{task.content}</p>
-                            <p className="text-xs font-mono text-ink-muted tabular-nums">
-                              {task.entryDate}
-                            </p>
-                          </div>
+            {openBacklog.length > 0 && (
+              <ul className="list-none m-0 p-0 pb-3">
+                {openBacklog.map((task) => {
+                  const busy = busyIds.includes(task.id);
+                  return (
+                    <li key={task.id} className="border-t border-hairline py-2" aria-busy={busy || undefined}>
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-mono text-ink" aria-hidden="true">
+                          {task.priority ? '* •' : '•'}
+                        </span>
+                        <p className="m-0 min-w-0 flex-1 break-words text-sm text-ink">{task.content}</p>
+                        <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums">
+                          {parseDateISO(task.entryDate).toLocaleDateString(dateLocale, {
+                            day: '2-digit',
+                            month: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void decide(task.id, () => onMigrateBulk([task.id], todayISO))}
+                          className="nw-choice"
+                        >
+                          <span className="font-mono" aria-hidden="true">&gt;</span> {t.month.migrateToday}
+                        </button>
+                        <label className="nw-choice cursor-pointer">
+                          <span className="font-mono" aria-hidden="true">&lt;</span>
+                          <span className="sr-only">{t.month.scheduleLabel}: {task.content}</span>
+                          <select
+                            disabled={busy}
+                            value=""
+                            onChange={(e) => {
+                              const target = e.target.value;
+                              if (target) {
+                                void decide(task.id, () => onScheduleTask(task.id, `${target}-01`));
+                              }
+                            }}
+                            className="bg-transparent text-sm text-ink focus-visible:outline-none"
+                          >
+                            <option value="">{t.month.scheduleLabel}</option>
+                            {scheduleTargets.map((m) => (
+                              <option key={m.key} value={m.key}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </select>
                         </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-
-                <button
-                  type="button"
-                  disabled={selectedTaskIds.length === 0 || migrating}
-                  onClick={() => void handleMigrate()}
-                  className="w-full min-h-[42px] rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50 transition-colors"
-                >
-                  {t.month.migrateSelected}{' '}
-                  {selectedTaskIds.length > 0 ? `(${selectedTaskIds.length})` : ''}
-                </button>
-              </>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void decide(task.id, () => onCancelTask(task.id))}
+                          className="nw-choice text-ink-muted"
+                        >
+                          <span className="line-through">{t.month.strike}</span>
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </div>
+          </section>
         </aside>
       </div>
+
 
       {/* Future Log: next 6 months strip */}
       {futureMonths.length > 0 && (
