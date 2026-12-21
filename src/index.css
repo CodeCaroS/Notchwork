@@ -71,6 +71,16 @@
    their place back, whatever container they are rendered in. */
 .jn-dialog { margin: auto !important; }
 .jn-dialog.jn-sheet { margin: auto auto 0 !important; }
+/* Phones navigate with the BottomBar, so the app bar keeps only name and tools,
+   and toasts sit above the bar instead of on it. */
+/* Long German labels break at their soft hyphen (Gewohn-heiten), not mid-letter. */
+.jn-bar__label { overflow-wrap: normal; hyphens: manual; }
+
+@media (width < 600px) {
+  .nw-appbar .jn-appbar__nav { display: none; }
+  .jn-toast { bottom: calc(var(--jn-size-target) + var(--jn-space-6) + env(safe-area-inset-bottom, 0px)); }
+}
+
 .jn-dialog.nw-sheet-wide:not(.jn-sheet) { width: min(42rem, calc(100vw - 2rem)); max-height: 85dvh; overflow-y: auto; }
 
 /* Notebook page: a 24 px dot grid (joinery's space-4), lines two grid steps high,
