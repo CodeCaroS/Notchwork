@@ -1,4 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { ConfirmDialog } from '@codecaros/joinery-react';
+import { Sheet } from './Sheet.tsx';
 import {
   Check,
   ChevronLeft,
@@ -8,7 +10,6 @@ import {
   Printer,
   Shuffle,
   Trash2,
-  X,
 } from 'lucide-react';
 import {
   formatDateISO,
@@ -460,32 +461,8 @@ export function BingoView({
 
       {/* Single cell edit modal */}
       {editingCell && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="bingo-cell-modal-title"
-          onClick={() => setEditingCell(null)}
-        >
-          <form
-            onSubmit={(e) => void handleSaveModal(e)}
-            className="w-full max-w-md rounded-xl border border-hairline bg-surface p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <h2 id="bingo-cell-modal-title" className="font-display text-xl font-semibold text-ink">
-                {t.bingo.editModalTitle} #{editingCell.position + 1}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setEditingCell(null)}
-                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted"
-                aria-label={t.common.close}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
+        <Sheet id="bingo-cell" title={`${t.bingo.editModalTitle} #${editingCell.position + 1}`} closeLabel={t.common.close} onClose={() => setEditingCell(null)}>
+          <form onSubmit={(e) => void handleSaveModal(e)} className="space-y-4">
             <div>
               <label htmlFor="bingo-title" className="block text-xs font-semibold text-ink mb-1.5">
                 {t.bingo.fieldTitle}
@@ -586,51 +563,25 @@ export function BingoView({
               </button>
             </div>
           </form>
-        </div>
+        </Sheet>
       )}
 
       {/* Clear board confirmation modal */}
-      {showClearConfirm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setShowClearConfirm(false)}
-        >
-          <div
-            className="w-full max-w-sm rounded-xl border border-hairline bg-surface p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="font-display text-lg font-semibold text-ink">
-              {t.bingo.clearConfirmTitle}
-            </h3>
-            <p className="text-sm text-ink-muted">{t.bingo.clearConfirmBody}</p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowClearConfirm(false)}
-                className="min-h-[40px] rounded-lg border border-hairline bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
-              >
-                {t.common.cancel}
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => {
-                  setSaving(true);
-                  void onClearYear(year).finally(() => {
-                    setSaving(false);
-                    setShowClearConfirm(false);
-                  });
-                }}
-                className="min-h-[40px] rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-              >
-                {t.common.delete}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        id="bingo-clear"
+        open={showClearConfirm}
+        title={t.bingo.clearConfirmTitle}
+        cancelLabel={t.bingo.keepBoard}
+        confirmLabel={t.bingo.clearBoard}
+        onCancel={() => setShowClearConfirm(false)}
+        onConfirm={() => {
+          setShowClearConfirm(false);
+          setSaving(true);
+          void onClearYear(year).finally(() => setSaving(false));
+        }}
+      >
+        <p className="m-0 text-sm text-ink-muted">{t.bingo.clearConfirmBody}</p>
+      </ConfirmDialog>
     </div>
   );
 }

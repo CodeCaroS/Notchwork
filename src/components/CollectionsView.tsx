@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, Plus, Trash2, X } from 'lucide-react';
+import { ConfirmDialog } from '@codecaros/joinery-react';
+import { ArrowRight, Check, Plus, Trash2 } from 'lucide-react';
+import { Sheet } from './Sheet.tsx';
 import type { CollectionWithItems, Locale } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 
@@ -265,31 +267,8 @@ export function CollectionsView({
 
       {/* New Collection modal */}
       {showCreateModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setShowCreateModal(false)}
-        >
-          <form
-            onSubmit={(e) => void handleCreateList(e)}
-            className="w-full max-w-md rounded-xl border border-hairline bg-surface p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <h2 className="font-display text-xl font-semibold text-ink">
-                {t.collections.newList}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted"
-                aria-label={t.common.close}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div>
+        <Sheet id="collection-new" title={t.collections.newList} closeLabel={t.common.close} onClose={() => setShowCreateModal(false)}>
+          <form onSubmit={(e) => void handleCreateList(e)} className="space-y-4">            <div>
               <label htmlFor="coll-title" className="block text-xs font-semibold text-ink mb-1.5">
                 {t.collections.listTitleLabel}
               </label>
@@ -335,47 +314,23 @@ export function CollectionsView({
               </button>
             </div>
           </form>
-        </div>
+        </Sheet>
       )}
 
       {/* Delete Collection confirm */}
-      {confirmDeleteId !== null && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setConfirmDeleteId(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-xl border border-hairline bg-surface p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="font-display text-lg font-semibold text-ink">
-              {t.collections.deleteListConfirm}
-            </h3>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteId(null)}
-                className="min-h-[40px] rounded-lg border border-hairline bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
-              >
-                {t.common.cancel}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const id = confirmDeleteId;
-                  setConfirmDeleteId(null);
-                  void onDeleteCollection(id);
-                }}
-                className="min-h-[40px] rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-              >
-                {t.common.delete}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        id="collection-delete"
+        open={confirmDeleteId !== null}
+        title={t.collections.deleteListConfirm}
+        cancelLabel={t.collections.keepList}
+        confirmLabel={t.collections.deleteList}
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={() => {
+          const id = confirmDeleteId;
+          setConfirmDeleteId(null);
+          if (id !== null) void onDeleteCollection(id);
+        }}
+      />
     </div>
   );
 }
