@@ -234,9 +234,9 @@ export function TodayView({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-8">
       {/* Date header & navigation */}
-      <div className="flex flex-col gap-4 border-b border-hairline pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-hairline pb-4 sm:gap-4 sm:pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-mono text-ink-muted tabular-nums">
             {selectedDate === todayISO
@@ -247,10 +247,10 @@ export function TodayView({
                   ? t.common.tomorrow
                   : selectedDate}
           </p>
-          <h1 className="mt-1 font-display text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
+          <h1 className="mt-1 font-display text-2xl sm:text-4xl font-semibold tracking-tight text-ink">
             {displayHeadline}
           </h1>
-          <div className="mt-2.5 flex items-center gap-4">
+          <div className="mt-2 flex items-center gap-3 sm:mt-2.5 sm:gap-4">
             {totalUnits > 0 && (
               <svg
                 width="38"
@@ -292,12 +292,12 @@ export function TodayView({
               {activeHabits.length > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span>
+                  <a href="#habits-today" className="no-underline hover:underline">
                     <strong className="text-ink">
                       {loggedHabitsCount}/{activeHabits.length}
                     </strong>{' '}
                     {t.today.loggedTodayCount}
-                  </span>
+                  </a>
                 </>
               )}
             </div>
@@ -308,7 +308,7 @@ export function TodayView({
           <button
             type="button"
             onClick={() => onChangeDate(addDaysISO(selectedDate, -1))}
-            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink hover:bg-surface-muted transition-colors"
+            className="hidden sm:inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink hover:bg-surface-muted transition-colors"
             aria-label={t.common.yesterday}
           >
             <ChevronLeft className="h-4 w-4" />
@@ -318,7 +318,7 @@ export function TodayView({
             onClick={() => onChangeDate(todayISO)}
             className={`min-h-[42px] rounded-lg border px-3.5 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
               selectedDate === todayISO
-                ? 'border-accent bg-accent text-accent-ink'
+                ? 'hidden sm:inline-block border-accent bg-accent text-accent-ink'
                 : 'border-hairline bg-surface text-ink hover:bg-surface-muted'
             }`}
           >
@@ -327,7 +327,7 @@ export function TodayView({
           <button
             type="button"
             onClick={() => onChangeDate(addDaysISO(selectedDate, 1))}
-            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink hover:bg-surface-muted transition-colors"
+            className="hidden sm:inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink hover:bg-surface-muted transition-colors"
             aria-label={t.common.tomorrow}
           >
             <ChevronRight className="h-4 w-4" />
@@ -434,7 +434,7 @@ export function TodayView({
               </button>
             </div>
 
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-row gap-2">
               <input
                 ref={inputRef}
                 type="text"
@@ -445,16 +445,16 @@ export function TodayView({
                 onChange={(e) => handleInputChange(e.target.value)}
                 placeholder={t.today.quickAddPlaceholder}
                 maxLength={2000}
-                className="flex-1 min-h-[46px] rounded-lg border border-hairline bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted/75 focus-visible:outline-2 focus-visible:outline-accent"
+                className="min-w-0 flex-1 min-h-[46px] rounded-lg border border-hairline bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted/75 focus-visible:outline-2 focus-visible:outline-accent"
               />
               <button
                 type="submit"
                 disabled={content.trim().length === 0}
                 aria-busy={pendingSaves > 0 ? 'true' : undefined}
-                className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[46px] min-w-[46px] items-center justify-center gap-1.5 rounded-lg bg-accent px-3 sm:px-5 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>{t.today.addButton}</span>
+                <span className="sr-only sm:not-sr-only">{t.today.addButton}</span>
               </button>
             </div>
             <p className="text-[11px] font-mono text-ink-muted/85">{t.today.prefixHint}</p>
@@ -616,7 +616,7 @@ export function TodayView({
         </section>
 
         {/* Right: Habit Quick-Tap (< 10 seconds!) (5 cols) */}
-        <aside className="lg:col-span-5 space-y-4">
+        <aside id="habits-today" className="lg:col-span-5 space-y-4 scroll-mt-20">
           <div className="flex items-end justify-between gap-2">
             <div>
               <h2 className="font-display text-xl font-semibold text-ink">
