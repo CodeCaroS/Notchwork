@@ -41,13 +41,12 @@ export const translations = {
       subheadline:
         'Aufgaben, Termine, Notizen und Gewohnheiten mit Jahresraster — in unter zehn Sekunden erfasst, barrierefrei mit Symbolen und jederzeit als Markdown oder JSON exportierbar.',
       googleCta: 'Mit Google anmelden',
-      appleCta: 'Mit Apple anmelden',
       rateLimited:
         'Zu viele Anfragen in kurzer Zeit. Bitte warte einige Minuten und versuche es erneut.',
       noProviders:
-        'Auf diesem Server ist noch keine Anmeldung eingerichtet. Der Betreiber muss Google- oder Apple-Zugangsdaten hinterlegen.',
+        'Auf diesem Server ist noch keine Anmeldung eingerichtet. Der Betreiber muss Google-Zugangsdaten hinterlegen.',
       providersNote:
-        'Wir speichern nur Name und E-Mail-Adresse von Google oder Apple. Kein Passwort, keine Werbung.',
+        'Wir speichern nur Name und E-Mail-Adresse von Google. Kein Passwort, keine Werbung.',
       imageAlt: 'Aufgeschlagenes Punktraster-Notizbuch neben einem Walnuss-Holzverbindungsklotz und einem mattschwarzen Füller.',
       trust1Title: 'EU-Datenbank (Frankfurt)',
       trust1Text: 'Deine Einträge liegen strikt getrennt pro Konto in PostgreSQL (europe-west3).',
@@ -331,13 +330,12 @@ export const translations = {
       subheadline:
         'Log tasks, events, notes, and daily habit levels in under ten seconds. Every year grid pairs color with distinct symbols, and your data exports cleanly to Markdown or JSON anytime.',
       googleCta: 'Continue with Google',
-      appleCta: 'Continue with Apple',
       rateLimited:
         'Too many requests in a short time. Please wait a few minutes and try again.',
       noProviders:
-        'Sign-in is not set up on this server yet. The operator needs to add Google or Apple credentials.',
+        'Sign-in is not set up on this server yet. The operator needs to add Google credentials.',
       providersNote:
-        'We only keep your name and email address from Google or Apple. No password, no ads.',
+        'We only keep your name and email address from Google. No password, no ads.',
       imageAlt: 'Open archival dot-grid notebook beside a walnut wood joinery block and a matte black fountain pen.',
       trust1Title: 'EU Database (Frankfurt)',
       trust1Text: 'Your records live isolated per account in PostgreSQL (europe-west3).',
