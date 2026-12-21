@@ -2,6 +2,7 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY vendor ./vendor
 RUN npm ci
 COPY . .
 RUN npm run build
@@ -11,6 +12,7 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000
 COPY package.json package-lock.json ./
+COPY vendor ./vendor
 # tsx (a dev dependency) runs the TypeScript server, so all dependencies stay installed.
 RUN npm ci --include=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist

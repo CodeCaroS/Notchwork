@@ -140,11 +140,8 @@ export default function App() {
   // Sync theme class on <html>
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    root.classList.toggle('dark', theme === 'dark');
+    root.dataset.scheme = theme; // joinery's light/dark switch
     try {
       window.localStorage.setItem(THEME_KEY, theme);
     } catch {
