@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Download, FileJson, FileText, LogOut, Trash2 } from 'lucide-react';
 import { Button, HoldButton, SegmentedControl, ToggleSwitch } from '@codecaros/joinery-react';
 import { useDotGrid } from '../hooks/useDotGrid.ts';
+import { usePageFont, type PageFont } from '../hooks/usePageFont.ts';
 import type { Locale, ThemeMode, UserProfile } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
@@ -38,6 +39,7 @@ export function SettingsView({
   const [exporting, setExporting] = useState<'markdown' | 'json' | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [dotGrid, setDotGrid] = useDotGrid();
+  const [pageFont, setPageFont] = usePageFont();
 
   const handleExportClick = async (fmt: 'markdown' | 'json') => {
     setExporting(fmt);
@@ -169,6 +171,20 @@ export function SettingsView({
           <p id="dot-grid-desc" className="text-xs text-ink-muted leading-relaxed max-w-md">
             {t.account.dotGridDesc}
           </p>
+        </div>
+
+        <div className="p-5 space-y-2">
+          <SegmentedControl
+            label={t.account.pageFontLabel}
+            options={[
+              { value: 'sans', label: <span className="nw-font-sans">{t.account.pageFontSans}</span> },
+              { value: 'classic', label: <span className="nw-font-classic">{t.account.pageFontClassic}</span> },
+              { value: 'book', label: <span className="nw-font-book">{t.account.pageFontBook}</span> },
+            ]}
+            value={pageFont}
+            onChange={(v) => setPageFont(v as PageFont)}
+          />
+          <p className="text-xs text-ink-muted leading-relaxed max-w-md">{t.account.pageFontDesc}</p>
         </div>
 
         <div className="p-5 flex flex-wrap items-center justify-between gap-4">
