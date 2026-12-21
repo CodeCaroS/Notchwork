@@ -27,6 +27,53 @@ import { HabitEditorModal } from './components/HabitEditorModal.tsx';
 import { SearchModal } from './components/SearchModal.tsx';
 import { LegalModal, type LegalDocType } from './components/LegalModal.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
+import {
+  clearOutbox,
+  enqueue,
+  flushOutbox,
+  isNetworkError,
+  onOutboxChange,
+  outboxItems,
+} from './lib/outbox.ts';
+
+const API_CACHE = 'notchwork-api';
+
+/** Entries typed offline, shown in the day's log until the server has them. */
+function pendingEntriesFor(dateISO: string): JournalEntry[] {
+  return outboxItems()
+    .filter((item) => item.method === 'POST' && item.url === '/api/entries')
+    .map((item) => {
+      const body = JSON.parse(item.body) as {
+        entryDate: string;
+        type: EntryType;
+        content: string;
+        priority?: boolean;
+      };
+      return {
+        id: item.localId,
+        entryDate: body.entryDate,
+        type: body.type,
+        status: 'open' as EntryStatus,
+        priority: Boolean(body.priority),
+        monthOnly: false,
+        content: body.content,
+        sortOrder: Number.MAX_SAFE_INTEGER,
+        createdAt: item.queuedAt,
+        updatedAt: item.queuedAt,
+      };
+    })
+    .filter((entry) => entry.entryDate === dateISO);
+}
+
+/** Forget everything this browser kept for the signed-in person. */
+async function forgetLocalData() {
+  clearOutbox();
+  try {
+    await caches.delete(API_CACHE);
+  } catch {
+    // No Cache Storage (old browser or private mode): nothing to delete.
+  }
+}
 
 type ActiveTab = 'today' | 'habits' | 'month' | 'bingo' | 'collections' | 'account';
 
@@ -164,6 +211,7 @@ export default function App() {
     if (sessionPending) return;
     {
       if (!sessionUser) {
+        void forgetLocalData();
         setProfile(null);
         setDayEntries([]);
         setMonthEntries([]);
@@ -175,6 +223,10 @@ export default function App() {
       }
     }
   }, [sessionPending, sessionUser]);
+
+  // Send writes from the offline outbox when the connection comes back.
+  const [outboxCount, setOutboxCount] = useState(() => outboxItems().length);
+  useEffect(() => onOutboxChange(() => setOutboxCount(outboxItems().length)), []);
 
   const loadProfile = useCallback(async () => {
     try {
@@ -198,10 +250,14 @@ export default function App() {
         const res = await authFetch(`/api/entries?date=${encodeURIComponent(dateISO)}`);
         if (!res.ok) throw new Error('Failed to fetch entries');
         const data = (await res.json()) as { entries: JournalEntry[] };
-        setDayEntries(data.entries);
+        setDayEntries([...data.entries, ...pendingEntriesFor(dateISO)]);
       } catch (err) {
         console.error(err);
-        setBannerError(t.common.errorGeneric);
+        if (isNetworkError(err)) {
+          setDayEntries(pendingEntriesFor(dateISO));
+        } else {
+          setBannerError(t.common.errorGeneric);
+        }
       } finally {
         setLoadingDay(false);
       }
@@ -357,6 +413,23 @@ export default function App() {
   };
 
   // Entry mutations
+  const reloadAfterSync = useRef<() => Promise<unknown>>(async () => undefined);
+  reloadAfterSync.current = () => Promise.all([loadDayEntries(selectedDate), loadHabits(selectedYear)]);
+  useEffect(() => {
+    if (!sessionUser) return;
+    const flush = async () => {
+      if (outboxItems().length === 0) return;
+      const sent = await flushOutbox();
+      if (sent > 0) {
+        await reloadAfterSync.current();
+        showToast(t.common.synced);
+      }
+    };
+    void flush();
+    window.addEventListener('online', flush);
+    return () => window.removeEventListener('online', flush);
+  }, [sessionUser, showToast, t.common.synced]);
+
   const handleAddEntry = async (payload: {
     entryDate: string;
     type: EntryType;
@@ -375,6 +448,17 @@ export default function App() {
       }
       return data.entry;
     } catch (err) {
+      if (isNetworkError(err)) {
+        // Offline: keep the entry in the outbox and show it right away.
+        const localId = -Date.now();
+        enqueue({ localId, url: '/api/entries', method: 'POST', body: JSON.stringify(payload) });
+        const pending = pendingEntriesFor(payload.entryDate).find((e) => e.id === localId) ?? null;
+        if (pending && payload.entryDate === selectedDate) {
+          setDayEntries((prev) => [...prev, pending]);
+        }
+        showToast(t.common.savedOffline);
+        return pending;
+      }
       console.error(err);
       setBannerError(t.common.errorGeneric);
       return null;
@@ -573,6 +657,18 @@ export default function App() {
       if (!res.ok) throw new Error('Log update failed');
       showToast(t.common.saved);
     } catch (err) {
+      if (isNetworkError(err)) {
+        // Offline: the tap stays on screen and goes out once the connection is back.
+        enqueue({
+          localId: -Date.now(),
+          key: `habit:${habitId}:${dateISO}`,
+          url: '/api/habit-logs',
+          method: 'PUT',
+          body: JSON.stringify({ habitId, logDate: dateISO, levelId, note: resolvedNote }),
+        });
+        showToast(t.common.savedOffline);
+        return;
+      }
       console.error(err);
       setHabits(previousHabits);
       setBannerError(t.common.errorGeneric);
@@ -868,7 +964,7 @@ export default function App() {
           onOpenLegal={setLegalDoc}
         />
         {legalDoc && <LegalModal locale={locale} doc={legalDoc} onClose={() => setLegalDoc(null)} />}
-        <OfflineIndicator locale={locale} />
+        <OfflineIndicator locale={locale} pending={outboxCount} />
       </>
     );
   }
@@ -1058,6 +1154,7 @@ export default function App() {
             onToggleHighContrast={handleToggleHighContrast}
             onExport={handleExport}
             onSignOut={async () => {
+              await forgetLocalData();
               await logOut();
             }}
             onDeleteAccount={handleDeleteAccount}
@@ -1202,7 +1299,7 @@ export default function App() {
         </div>
       )}
 
-      <OfflineIndicator locale={locale} />
+      <OfflineIndicator locale={locale} pending={outboxCount} />
     </div>
   );
 }
