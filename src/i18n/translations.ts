@@ -321,6 +321,7 @@ export const translations = {
     },
     search: {
       buttonLabel: 'Suchen',
+      run: 'Öffnen',
       placeholder: 'Befehl wählen oder alles durchsuchen…',
       empty: 'Keine Treffer gefunden.',
       hint: 'Pfeiltasten + Enter · Esc zum Schließen',
@@ -662,6 +663,7 @@ export const translations = {
     },
     search: {
       buttonLabel: 'Search',
+      run: 'Open',
       placeholder: 'Run a command or search everything…',
       empty: 'No matching results found.',
       hint: 'Arrow keys + Enter · Esc to close',

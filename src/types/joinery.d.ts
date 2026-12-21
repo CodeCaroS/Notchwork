@@ -106,6 +106,22 @@ declare module '@codecaros/joinery-react' {
     className?: string;
   }): JSX.Element;
 
+  export function CommandMenu(
+    props: Omit<import('react').DialogHTMLAttributes<HTMLDialogElement>, 'onClose' | 'open'> & {
+      id: string;
+      open?: boolean;
+      commands: Array<{ id: string; label: string; keywords?: string[]; shortcut?: string }>;
+      recent?: string[];
+      label?: string;
+      placeholder?: string;
+      emptyText?: string;
+      runLabel?: string;
+      apple?: boolean;
+      onRun?: (id: string) => void;
+      onClose?: () => void;
+    },
+  ): JSX.Element;
+
   export function StatusMessage(props: {
     tone?: 'info' | 'ok' | 'error';
     className?: string;
