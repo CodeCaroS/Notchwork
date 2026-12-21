@@ -1,20 +1,13 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# notchwork
 
-# Run and deploy your AI Studio app
+A digital bullet journal: a "Heute" page with rapid logging, habits with levels and a year-in-dots grid, monthly and future log, migration of open tasks, collections, and export as Markdown or JSON. Accounts are hosted in the EU; no AI features, no third-party font CDNs.
 
-This contains everything you need to run your app locally.
+## Run locally
 
-View your app in AI Studio: https://ai.studio/apps/2544c67d-8166-49a7-97e2-622323339ddb
+Prerequisites: Node.js 22+ and a Postgres database.
 
-## Run Locally
+1. Install dependencies: `npm install`
+2. Copy `.env.example` to `.env` and fill in the database settings
+3. Start the app: `npm run dev` (serves on http://localhost:3000)
 
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Planned work is tracked in the GitHub issues.
