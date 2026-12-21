@@ -30,3 +30,9 @@ Planned work is tracked in the GitHub issues.
 ## Database changes
 
 After editing `src/db/schema.ts`, create a migration with `npx drizzle-kit generate --config src/db/drizzle.config.ts` and commit the new files in `drizzle/`.
+
+## Design system
+
+The UI uses [joinery](https://github.com/CodeCaroS/joinery) with its `pencil` theme. App colors and fonts in `src/index.css` map to joinery tokens, so light and dark mode follow joinery. Login, status messages and the hold-to-delete account button are joinery components.
+
+joinery is not on npm yet, so its packed packages live in `vendor/joinery/`. To update: build and pack joinery as its START.md describes, replace the `.tgz` files, and run `npm install ./vendor/joinery/*.tgz`.

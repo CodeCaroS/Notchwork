@@ -3,6 +3,7 @@ import { Apple, BookOpen, Moon, Sun } from 'lucide-react';
 import type { Locale, ThemeMode } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { signInWith, type SocialProvider } from '../lib/auth-client.ts';
+import { Button, StatusMessage } from '@codecaros/joinery-react';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import type { LegalDocType } from './LegalModal.tsx';
 
@@ -56,8 +57,6 @@ export function AuthScreen({
   };
 
   const noProviders = providers !== null && !providers.google && !providers.apple;
-  const buttonClass =
-    'w-full min-h-[46px] inline-flex items-center justify-center gap-3 rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-60 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
@@ -137,45 +136,33 @@ export function AuthScreen({
             {/* Sign-in panel */}
             <div className="mt-8 rounded-xl border border-hairline bg-surface p-6 max-w-md">
               {message && (
-                <div
-                  role="alert"
-                  className={`mb-4 rounded-lg border px-4 py-3 text-sm leading-relaxed ${
-                    message.kind === 'error'
-                      ? 'border-danger/40 bg-danger/10 text-danger'
-                      : 'border-accent/40 bg-accent/10 text-ink'
-                  }`}
-                >
+                <StatusMessage tone={message.kind === 'error' ? 'error' : 'info'} className="mb-4">
                   {message.text}
-                </div>
+                </StatusMessage>
               )}
 
               <div className="space-y-3">
                 {providers?.google && (
-                  <button
-                    type="button"
-                    disabled={busy !== null}
+                  <Button
+                    className="w-full"
+                    loading={busy === 'google'}
+                    disabled={busy !== null && busy !== 'google'}
                     onClick={() => void handleSignIn('google')}
-                    className={`${buttonClass} bg-accent text-accent-ink hover:bg-accent-hover`}
                   >
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex h-5 w-5 items-center justify-center rounded-sm bg-white text-[#1E1D1A] text-xs font-bold"
-                    >
-                      G
-                    </span>
-                    <span>{busy === 'google' ? t.common.loading : t.auth.googleCta}</span>
-                  </button>
+                    {t.auth.googleCta}
+                  </Button>
                 )}
                 {providers?.apple && (
-                  <button
-                    type="button"
-                    disabled={busy !== null}
+                  <Button
+                    variant="secondary"
+                    className="w-full"
+                    loading={busy === 'apple'}
+                    disabled={busy !== null && busy !== 'apple'}
                     onClick={() => void handleSignIn('apple')}
-                    className={`${buttonClass} border border-ink bg-ink text-canvas hover:opacity-90`}
                   >
-                    <Apple className="h-5 w-5" aria-hidden="true" />
-                    <span>{busy === 'apple' ? t.common.loading : t.auth.appleCta}</span>
-                  </button>
+                    <Apple className="inline h-5 w-5 align-[-4px] mr-2" aria-hidden="true" />
+                    {t.auth.appleCta}
+                  </Button>
                 )}
                 {providers === null && <p className="text-sm text-ink-muted">{t.common.loading}</p>}
                 {noProviders && (

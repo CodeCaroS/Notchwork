@@ -1,59 +1,36 @@
-@import "@fontsource/fraunces/400.css";
-@import "@fontsource/fraunces/600.css";
-@import "@fontsource/plus-jakarta-sans/400.css";
-@import "@fontsource/plus-jakarta-sans/600.css";
-@import "@fontsource/plus-jakarta-sans/700.css";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/600.css";
+/* joinery sits in its own layer: Tailwind utilities still win over it, its components keep their look. */
+@layer theme, base, joinery, components, utilities;
+@import "@codecaros/joinery-core/joinery.css" layer(joinery);
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Every app color and font comes from joinery's tokens (theme "pencil", set on <html>).
+   Light and dark follow data-scheme on <html>, which the app sets from the user's choice. */
 @theme {
-  --font-display: "Fraunces", Georgia, Cambria, serif;
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: var(--jn-font-sans);
+  --font-sans: var(--jn-font-sans);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --color-canvas: var(--nw-canvas);
-  --color-surface: var(--nw-surface);
-  --color-surface-muted: var(--nw-surface-muted);
-  --color-hairline: var(--nw-hairline);
-  --color-ink: var(--nw-ink);
-  --color-ink-muted: var(--nw-ink-muted);
-  --color-accent: var(--nw-accent);
-  --color-accent-hover: var(--nw-accent-hover);
-  --color-accent-ink: var(--nw-accent-ink);
-  --color-danger: var(--nw-danger);
+  --color-canvas: var(--jn-color-paper);
+  --color-surface: var(--jn-color-paper);
+  --color-surface-muted: var(--jn-color-soft);
+  --color-hairline: var(--jn-color-line);
+  --color-ink: var(--jn-color-ink);
+  --color-ink-muted: var(--jn-color-quiet);
+  --color-accent: var(--jn-color-accent);
+  --color-accent-hover: color-mix(in srgb, var(--jn-color-accent) 85%, var(--jn-color-ink));
+  --color-accent-ink: var(--jn-color-on-accent);
+  --color-danger: var(--jn-color-error);
+
+  --radius-lg: var(--jn-radius-m);
+  --radius-xl: var(--jn-radius-l);
 }
 
 :root {
-  --nw-canvas: #F7F6F2;
-  --nw-surface: #FFFFFF;
-  --nw-surface-muted: #EFEDE7;
-  --nw-hairline: #DEDAD0;
-  --nw-ink: #1E1D1A;
-  --nw-ink-muted: #5C584F;
-  --nw-accent: #264D47;
-  --nw-accent-hover: #1D3C37;
-  --nw-accent-ink: #F7F6F2;
-  --nw-danger: #9E3F35;
-  --nw-dot: rgba(30, 29, 26, 0.11);
-  color-scheme: light;
-}
-
-.dark {
-  --nw-canvas: #1B1410;
-  --nw-surface: #261C16;
-  --nw-surface-muted: #33251D;
-  --nw-hairline: #463429;
-  --nw-ink: #F2E9DE;
-  --nw-ink-muted: #BFA995;
-  --nw-accent: #C99A63;
-  --nw-accent-hover: #D8AD7A;
-  --nw-accent-ink: #1B1410;
-  --nw-danger: #E58A7A;
-  --nw-dot: rgba(242, 233, 222, 0.09);
-  color-scheme: dark;
+  --nw-canvas: var(--jn-color-paper);
+  --nw-ink: var(--jn-color-ink);
+  --nw-dot: color-mix(in srgb, var(--jn-color-ink) 11%, transparent);
 }
 
 @layer base {
@@ -70,6 +47,7 @@
   h2,
   .font-display {
     font-family: var(--font-display);
+    font-weight: var(--jn-weight-bold);
     text-wrap: balance;
   }
 
@@ -83,14 +61,6 @@
   background-size: 20px 20px;
 }
 
-.dark body {
-  background-image: linear-gradient(
-    180deg,
-    rgba(201, 154, 99, 0.03) 0%,
-    rgba(27, 20, 16, 0) 280px
-  );
-  background-repeat: no-repeat;
-}
 
 @keyframes nw-stamp {
   0% {

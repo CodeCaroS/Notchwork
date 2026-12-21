@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Download, FileJson, FileText, LogOut, Moon, Sun, Trash2, X } from 'lucide-react';
+import { Download, FileJson, FileText, LogOut, Moon, Sun, Trash2 } from 'lucide-react';
+import { HoldButton } from '@codecaros/joinery-react';
 import type { Locale, ThemeMode, UserProfile } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
@@ -34,8 +35,6 @@ export function SettingsView({
 }: SettingsViewProps) {
   const t = getTranslations(locale);
   const [exporting, setExporting] = useState<'markdown' | 'json' | null>(null);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [confirmWord, setConfirmWord] = useState('');
   const [deleting, setDeleting] = useState(false);
 
   const handleExportClick = async (fmt: 'markdown' | 'json') => {
@@ -47,17 +46,14 @@ export function SettingsView({
     }
   };
 
-  const canConfirmDelete = confirmWord.trim().toUpperCase() === t.account.deleteConfirmWord;
-
+  // Hold-to-confirm replaces a typed confirmation word: one gesture, no accidental taps.
   const handleConfirmDelete = async () => {
-    if (!canConfirmDelete) return;
+    if (deleting) return;
     setDeleting(true);
     try {
       await onDeleteAccount();
     } finally {
       setDeleting(false);
-      setShowDeleteModal(false);
-      setConfirmWord('');
     }
   };
 
@@ -251,75 +247,16 @@ export function SettingsView({
         <p className="text-xs text-ink-muted leading-relaxed max-w-[60ch]">
           {t.account.dangerDesc}
         </p>
-        <button
-          type="button"
-          onClick={() => setShowDeleteModal(true)}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-danger/50 bg-danger/10 px-4 py-2 text-sm font-semibold text-danger hover:bg-danger hover:text-white transition-colors"
+        <HoldButton
+          hint={t.account.deleteHoldHint}
+          aria-disabled={deleting ? 'true' : undefined}
+          onConfirm={() => void handleConfirmDelete()}
         >
-          <Trash2 className="h-4 w-4" aria-hidden="true" />
-          <span>{t.account.deleteAccountBtn}</span>
-        </button>
+          <Trash2 className="inline h-4 w-4 align-[-2px] mr-2" aria-hidden="true" />
+          {deleting ? t.account.deleting : t.account.deleteAccountBtn}
+        </HoldButton>
+        <p className="text-xs text-ink-muted">{t.account.deleteHoldHint}</p>
       </section>
-
-      {showDeleteModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-account-title"
-          onClick={() => setShowDeleteModal(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-xl border border-hairline bg-surface p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <h3 id="delete-account-title" className="font-display text-xl font-semibold text-ink">
-                {t.account.deleteModalTitle}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowDeleteModal(false)}
-                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted"
-                aria-label={t.common.close}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-sm text-ink-muted leading-relaxed">{t.account.deleteModalBody}</p>
-            <div>
-              <label htmlFor="delete-confirm-word" className="block text-xs font-semibold text-ink mb-1.5">
-                {t.account.deleteModalConfirmLabel}
-              </label>
-              <input
-                id="delete-confirm-word"
-                type="text"
-                value={confirmWord}
-                onChange={(e) => setConfirmWord(e.target.value)}
-                placeholder={t.account.deleteConfirmWord}
-                className="w-full min-h-[42px] rounded-lg border border-hairline bg-canvas px-3 text-sm font-mono text-ink focus-visible:outline-2 focus-visible:outline-danger"
-              />
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowDeleteModal(false)}
-                className="min-h-[42px] rounded-lg border border-hairline bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
-              >
-                {t.common.cancel}
-              </button>
-              <button
-                type="button"
-                disabled={!canConfirmDelete || deleting}
-                onClick={() => void handleConfirmDelete()}
-                className="min-h-[42px] rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-              >
-                {deleting ? t.account.deleting : t.account.deleteModalAction}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
