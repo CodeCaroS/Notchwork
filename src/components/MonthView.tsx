@@ -3,7 +3,7 @@ import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { FutureMonthSummary, JournalEntry, Locale } from '../shared/types.ts';
 import { formatDateISO, parseDateISO } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
-import { BulletSymbol } from './BulletSymbol.tsx';
+import { useDotGrid } from '../hooks/useDotGrid.ts';
 
 interface MonthViewProps {
   locale: Locale;
@@ -35,8 +35,8 @@ export function MonthView({
   onMigrateBulk,
 }: MonthViewProps) {
   const t = getTranslations(locale);
+  const [dotGrid] = useDotGrid();
   const todayISO = formatDateISO(new Date());
-  const [selectedDay, setSelectedDay] = useState<string>(todayISO);
   const [selectedTaskIds, setSelectedTaskIds] = useState<number[]>([]);
   const [migrating, setMigrating] = useState(false);
 
@@ -74,8 +74,6 @@ export function MonthView({
 
   const openMonthCount = monthEntries.filter((e) => e.type === 'task' && e.status === 'open').length;
   const doneMonthCount = monthEntries.filter((e) => e.type === 'task' && e.status === 'done').length;
-
-  const selectedDayEntries = byDate.get(selectedDay) ?? [];
 
   const toggleTask = (id: number) => {
     setSelectedTaskIds((prev) =>
@@ -152,110 +150,72 @@ export function MonthView({
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
-        {/* Calendar grid */}
-        <section className="lg:col-span-7 rounded-xl border border-hairline bg-surface p-4 sm:p-5 space-y-3">
-          <div className="grid grid-cols-7 gap-1 text-center text-xs font-mono text-ink-muted">
-            {t.month.weekdays.map((wd) => (
-              <div key={wd} className="py-1">
-                {wd}
-              </div>
-            ))}
-          </div>
-
+        {/* Monthly log, calendar page: one line per day, like the paper method. */}
+        <section
+          className="nw-page nw-page-month lg:col-span-7 rounded-xl border border-hairline bg-surface"
+          data-grid={dotGrid ? 'on' : 'off'}
+          aria-label={t.month.calendarTitle}
+        >
+          <p className="nw-line px-3 sm:px-4 font-bold text-ink">{t.month.calendarTitle}</p>
           {loading ? (
-            <div className="h-64 rounded-lg bg-surface-muted animate-pulse" />
+            <div className="mx-4 mb-4 h-64 rounded-lg bg-surface-muted animate-pulse" />
           ) : (
-            <div className="grid grid-cols-7 gap-1.5">
-              {calendarCells.map((cell, idx) => {
-                if (!cell.iso) {
-                  return <div key={`empty-${idx}`} className="h-14 sm:h-16" />;
-                }
-                const list = byDate.get(cell.iso) ?? [];
-                const openN = list.filter((e) => e.type === 'task' && e.status === 'open').length;
-                const doneN = list.filter((e) => e.type === 'task' && e.status === 'done').length;
-                const isSelected = cell.iso === selectedDay;
-                const isToday = cell.iso === todayISO;
-
-                return (
-                  <button
-                    key={cell.iso}
-                    type="button"
-                    onClick={() => setSelectedDay(cell.iso!)}
-                    className={`flex h-14 sm:h-16 flex-col items-start justify-between rounded-lg border p-2 text-left transition-colors ${
-                      isSelected
-                        ? 'border-accent bg-accent/10'
-                        : 'border-hairline bg-canvas hover:bg-surface-muted'
-                    }`}
-                  >
-                    <span
-                      className={`font-mono text-xs tabular-nums ${
-                        isToday ? 'font-bold text-accent' : 'text-ink'
-                      }`}
-                    >
-                      {cell.dayNum}
-                    </span>
-                    {list.length > 0 && (
-                      <span className="font-mono text-[10px] text-ink-muted tabular-nums">
-                        {openN > 0 ? `•${openN}` : ''}
-                        {openN > 0 && doneN > 0 ? ' ' : ''}
-                        {doneN > 0 ? `×${doneN}` : ''}
-                        {openN === 0 && doneN === 0 ? `${list.length}` : ''}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            <ol className="list-none m-0 p-0">
+              {calendarCells
+                .filter((cell): cell is { iso: string; dayNum: number } => cell.iso !== null)
+                .map((cell) => {
+                  const list = byDate.get(cell.iso) ?? [];
+                  const highlights = list.filter((e) => e.type === 'event' || e.priority);
+                  const shown = (highlights.length > 0 ? highlights : list).slice(0, 2);
+                  const more = list.length - shown.length;
+                  const isToday = cell.iso === todayISO;
+                  const weekday = parseDateISO(cell.iso).toLocaleDateString(
+                    locale === 'en' ? 'en-GB' : 'de-DE',
+                    { weekday: 'short' },
+                  );
+                  const isWeekStart = parseDateISO(cell.iso).getDay() === 1;
+                  return (
+                    <li key={cell.iso}>
+                      <button
+                        type="button"
+                        onClick={() => onOpenDate(cell.iso)}
+                        aria-current={isToday ? 'date' : undefined}
+                        className={`nw-day w-full text-left px-3 sm:px-4 hover:bg-surface-muted/50 transition-colors ${
+                          isWeekStart ? 'nw-day-week' : ''
+                        }`}
+                      >
+                        <span
+                          className={`w-7 shrink-0 text-right font-mono tabular-nums ${
+                            isToday ? 'nw-today font-bold' : 'text-ink'
+                          }`}
+                        >
+                          {cell.dayNum}
+                        </span>
+                        <span className="w-8 shrink-0 font-mono text-xs text-ink-muted">{weekday}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm">
+                          {shown.map((e, i) => (
+                            <span key={e.id} className={e.status === 'done' ? 'text-ink-muted' : 'text-ink'}>
+                              {i > 0 && <span className="text-ink-muted"> · </span>}
+                              <span className="font-mono text-ink-muted">
+                                {e.priority ? '* ' : ''}
+                                {e.type === 'event' ? '○ ' : e.type === 'note' ? '– ' : e.status === 'done' ? '× ' : '• '}
+                              </span>
+                              {e.content}
+                            </span>
+                          ))}
+                          {more > 0 && <span className="text-ink-muted font-mono text-xs"> +{more}</span>}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+            </ol>
           )}
         </section>
 
-        {/* Right rail: Selected Day preview + Open task migration queue */}
+        {/* Monthly log, task page: open tasks to migrate */}
         <aside className="lg:col-span-5 space-y-6">
-          <div className="rounded-xl border border-hairline bg-surface p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-semibold text-ink">
-                {parseDateISO(selectedDay).toLocaleDateString(
-                  locale === 'en' ? 'en-US' : 'de-DE',
-                  { day: 'numeric', month: 'long' },
-                )}
-              </h2>
-              <button
-                type="button"
-                onClick={() => onOpenDate(selectedDay)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline underline-offset-4 whitespace-nowrap"
-              >
-                <span>{t.month.jumpToDay}</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-
-            {selectedDayEntries.length === 0 ? (
-              <p className="text-sm text-ink-muted">{t.month.noDayEntries}</p>
-            ) : (
-              <ul className="divide-y divide-hairline">
-                {selectedDayEntries.map((entry) => (
-                  <li key={entry.id} className="flex items-start gap-2.5 py-2 text-sm">
-                    <BulletSymbol
-                      type={entry.type}
-                      status={entry.status}
-                      className="w-4 shrink-0 pt-0.5 text-ink-muted"
-                    />
-                    <span
-                      className={`min-w-0 break-words ${
-                        entry.status === 'done'
-                          ? 'line-through text-ink-muted'
-                          : 'text-ink'
-                      }`}
-                    >
-                      {entry.content}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-hairline bg-surface p-5 space-y-4">
+          <div className="nw-page nw-page-month rounded-xl border border-hairline bg-surface px-5 space-y-4" data-grid={dotGrid ? 'on' : 'off'}>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-lg font-semibold text-ink">
                 {t.month.openQueueTitle}
@@ -316,11 +276,13 @@ export function MonthView({
 
       {/* Future Log: next 6 months strip */}
       {futureMonths.length > 0 && (
-        <section className="border-t border-hairline pt-6 space-y-3">
-          <h2 className="font-display text-lg font-semibold text-ink">
-            {t.future.heading}
-          </h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <section
+          className="nw-page nw-page-month rounded-xl border border-hairline bg-surface px-4 sm:px-5"
+          data-grid={dotGrid ? 'on' : 'off'}
+        >
+          <h2 className="nw-line m-0 text-base font-bold text-ink">{t.future.heading}</h2>
+          {/* Future log spread: six months in a 2 x 3 (phone) or 3 x 2 (desktop) grid of boxes. */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 border-l border-t border-hairline mb-2">
             {futureMonths.map((fm) => {
               const [fy, fmNum] = fm.monthKey.split('-').map(Number);
               const label = new Date(fy, fmNum - 1, 1).toLocaleDateString(
@@ -333,19 +295,18 @@ export function MonthView({
                   key={fm.monthKey}
                   type="button"
                   onClick={() => onChangeMonth(fm.monthKey)}
-                  className={`rounded-xl border p-3.5 text-left transition-colors ${
-                    active
-                      ? 'border-accent bg-accent/10'
-                      : 'border-hairline bg-surface hover:bg-surface-muted'
+                  aria-current={active ? 'true' : undefined}
+                  className={`min-h-[108px] border-r border-b border-hairline p-3 text-left align-top transition-colors ${
+                    active ? 'bg-surface-muted/70' : 'hover:bg-surface-muted/50'
                   }`}
                 >
-                  <p className="text-sm font-semibold text-ink">{label}</p>
+                  <p className={`text-sm font-bold text-ink ${active ? 'underline decoration-2 underline-offset-4' : ''}`}>{label}</p>
                   <p className="mt-1 font-mono text-xs text-ink-muted tabular-nums">
                     {fm.total} {t.future.entriesLabel}
                   </p>
                   {fm.openTasks > 0 && (
-                    <p className="font-mono text-[11px] text-accent tabular-nums">
-                      {fm.openTasks} {t.future.openLabel}
+                    <p className="font-mono text-[11px] text-ink tabular-nums">
+                      • {fm.openTasks} {t.future.openLabel}
                     </p>
                   )}
                 </button>
