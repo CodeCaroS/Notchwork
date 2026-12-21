@@ -47,7 +47,10 @@ export function HabitsView({
 }: HabitsViewProps) {
   const t = getTranslations(locale);
   const [showArchived, setShowArchived] = useState(false);
-  const [viewMode, setViewMode] = useState<'year' | 'week'>('year');
+  // Phones start with the 7-day matrix: quick logging beats the year overview there.
+  const [viewMode, setViewMode] = useState<'year' | 'week'>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches ? 'week' : 'year',
+  );
 
   const visibleHabits = useMemo(
     () => (showArchived ? habits : habits.filter((h) => !h.archived)),
@@ -78,14 +81,14 @@ export function HabitsView({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       {/* Header row */}
-      <div className="flex flex-col gap-4 border-b border-hairline pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-hairline pb-4 sm:gap-4 sm:pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
+          <h1 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight text-ink">
             {t.habits.title}
           </h1>
-          <p className="mt-1.5 text-sm text-ink-muted max-w-[60ch]">
+          <p className="mt-1.5 hidden text-sm text-ink-muted max-w-[60ch] sm:block">
             {t.habits.subtitle}
           </p>
         </div>
@@ -118,7 +121,7 @@ export function HabitsView({
             onClick={() => window.print()}
             title={t.common.print}
             aria-label={t.common.print}
-            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
+            className="hidden sm:inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
           >
             <Printer className="h-4 w-4" />
           </button>
@@ -166,7 +169,7 @@ export function HabitsView({
             type="button"
             onClick={onToggleHighContrast}
             aria-pressed={highContrastSymbols}
-            className={`inline-flex min-h-[38px] items-center gap-2 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`hidden sm:inline-flex min-h-[38px] items-center gap-2 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               highContrastSymbols
                 ? 'border-ink bg-ink text-canvas'
                 : 'border-hairline bg-surface text-ink hover:bg-surface-muted'
@@ -219,14 +222,16 @@ export function HabitsView({
         </div>
       ) : viewMode === 'week' ? (
         <div className="rounded-xl border border-hairline bg-surface overflow-x-auto">
-          <table className="w-full min-w-[540px] border-collapse text-left">
+          <table className="w-full border-collapse text-left sm:min-w-[540px]">
             <thead>
               <tr className="border-b border-hairline text-xs text-ink-muted">
-                <th className="px-4 py-3 font-semibold text-ink">{t.habits.title}</th>
+                <th className="px-2 py-3 font-semibold text-ink sm:px-4">
+                  <span className="sr-only sm:not-sr-only">{t.habits.title}</span>
+                </th>
                 {lastSevenDays.map((d) => (
                   <th
                     key={d.iso}
-                    className={`px-2 py-3 text-center font-mono tabular-nums ${
+                    className={`px-0.5 py-3 text-center font-mono tabular-nums sm:px-2 ${
                       d.isToday ? 'text-accent font-bold' : ''
                     }`}
                   >
@@ -234,7 +239,7 @@ export function HabitsView({
                     <div>{d.dayNum}</div>
                   </th>
                 ))}
-                <th className="px-3 py-3 text-right font-mono">{t.habits.yearPercent}</th>
+                <th className="hidden px-3 py-3 text-right font-mono sm:table-cell">{t.habits.yearPercent}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-hairline">
@@ -246,11 +251,11 @@ export function HabitsView({
 
                 return (
                   <tr key={habit.id} className="hover:bg-surface-muted/40 transition-colors">
-                    <td className="px-4 py-3">
+                    <td className="max-w-[5.5rem] px-1.5 py-3 sm:max-w-none sm:px-4">
                       <button
                         type="button"
                         onClick={() => onOpenEditHabit(habit)}
-                        className="text-sm font-semibold text-ink hover:text-accent text-left"
+                        className="block max-w-full truncate text-sm font-semibold text-ink hover:text-accent text-left"
                       >
                         {habit.name}
                       </button>
@@ -259,7 +264,7 @@ export function HabitsView({
                       const entry = habit.logs.find((l) => l.logDate === d.iso);
                       const lvl = entry?.levelId ? levelMap.get(entry.levelId) : undefined;
                       return (
-                        <td key={d.iso} className="px-2 py-2 text-center">
+                        <td key={d.iso} className="px-0.5 py-2 text-center sm:px-2">
                           <button
                             type="button"
                             onClick={() => cycleHabitLevel(habit, d.iso)}
@@ -274,7 +279,7 @@ export function HabitsView({
                                   }
                                 : undefined
                             }
-                            className={`mx-auto inline-flex h-10 w-10 items-center justify-center rounded-lg border text-sm font-bold transition-transform active:scale-95 ${
+                            className={`mx-auto inline-flex h-10 w-8 sm:w-10 items-center justify-center rounded-lg border text-sm font-bold transition-transform active:scale-95 ${
                               lvl
                                 ? highContrastSymbols
                                   ? 'border-ink bg-ink text-canvas'
@@ -287,7 +292,7 @@ export function HabitsView({
                         </td>
                       );
                     })}
-                    <td className="px-3 py-3 text-right font-mono text-xs text-ink-muted tabular-nums">
+                    <td className="hidden px-3 py-3 text-right font-mono text-xs text-ink-muted tabular-nums sm:table-cell">
                       {weekDone}/7
                     </td>
                   </tr>
@@ -338,9 +343,11 @@ export function HabitsView({
                 onSetLog={onSetLog}
               />
 
-              <p className="no-print text-xs text-ink-muted">{t.habits.tapCellHint}</p>
             </article>
           ))}
+          {visibleHabits.length > 0 && (
+            <p className="no-print text-xs text-ink-muted">{t.habits.tapCellHint}</p>
+          )}
         </div>
       )}
     </div>

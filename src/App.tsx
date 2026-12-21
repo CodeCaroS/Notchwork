@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarDays, CheckSquare, Grid3X3, LayoutGrid, ListTodo, Settings } from 'lucide-react';
+import { CalendarDays, CheckSquare, Grid3X3, LayoutGrid, ListTodo, Search, Settings } from 'lucide-react';
 import { authFetch } from './lib/api.ts';
 import { authClient, logOut } from './lib/auth-client.ts';
 import type {
@@ -883,6 +883,14 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label={t.search.buttonLabel}
+              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink sm:hidden"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={() => setActiveTab('account')}

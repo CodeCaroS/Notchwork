@@ -171,12 +171,12 @@ export function BingoView({
   return (
     <div className="space-y-6">
       {/* Header row */}
-      <div className="flex flex-col gap-4 border-b border-hairline pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-hairline pb-4 sm:gap-4 sm:pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
+          <h1 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight text-ink">
             {t.bingo.title} {year}
           </h1>
-          <p className="mt-1.5 text-sm text-ink-muted max-w-[60ch]">
+          <p className="mt-1.5 hidden text-sm text-ink-muted max-w-[60ch] sm:block">
             {t.bingo.subtitle}
           </p>
           <div className="mt-2.5 flex items-center gap-3 text-xs font-mono text-ink-muted tabular-nums">

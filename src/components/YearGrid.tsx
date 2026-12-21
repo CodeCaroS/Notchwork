@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HabitLevel, HabitWithDetails, Locale } from '../shared/types.ts';
 import { addDaysISO, formatDateISO } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
@@ -55,6 +55,7 @@ export function YearGrid({
     return m;
   }, [habit.logs]);
 
+  const scrollRef = useRef<HTMLDivElement>(null);
   const { weeks, monthMarkers, totalDays } = useMemo(() => {
     const start = new Date(year, 0, 1);
     const end = new Date(year, 11, 31);
@@ -129,6 +130,17 @@ export function YearGrid({
     return { loggedCount: activeDates.length, streak, bestStreak, percent };
   }, [logEntryMap, levelMap, year, todayISO, totalDays]);
 
+  // On narrow screens the year does not fit: open the grid at the current month.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    const now = new Date();
+    if (now.getFullYear() !== year) return;
+    const start = new Date(year, 0, 1);
+    const week = Math.floor((now.getTime() - start.getTime()) / (7 * 86_400_000));
+    el.scrollLeft = Math.max(0, week * 18 - el.clientWidth + 18 * 6);
+  }, [year]);
+
   const handleCellClick = (iso: string) => {
     if (selectedDate === iso) {
       setSelectedDate(null);
@@ -188,7 +200,7 @@ export function YearGrid({
       </div>
 
       {/* Scrollable Year Grid */}
-      <div className="overflow-x-auto pb-2">
+      <div ref={scrollRef} className="overflow-x-auto pb-2">
         <div className="inline-block min-w-full">
           <div className="relative mb-1.5 ml-5 h-4" style={{ width: `${weeks.length * 18}px` }}>
             {monthMarkers.map((m) => (
