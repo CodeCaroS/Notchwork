@@ -174,7 +174,7 @@ export function MonthView({
           data-grid={dotGrid ? 'on' : 'off'}
           aria-label={t.month.calendarTitle}
         >
-          <p className="nw-line px-3 sm:px-4 font-bold text-ink">{t.month.calendarTitle}</p>
+          <p className="nw-day-title font-bold text-ink">{t.month.calendarTitle}</p>
           {loading ? (
             <div className="mx-4 mb-4 h-64 rounded-lg bg-surface-muted animate-pulse" />
           ) : (
@@ -198,21 +198,21 @@ export function MonthView({
                         type="button"
                         onClick={() => onOpenDate(cell.iso)}
                         aria-current={isToday ? 'date' : undefined}
-                        className={`nw-day w-full text-left px-3 sm:px-4 hover:bg-surface-muted/50 transition-colors ${
+                        className={`nw-day w-full text-left pr-3 hover:bg-surface-muted/50 transition-colors ${
                           isWeekStart ? 'nw-day-week' : ''
                         }`}
                       >
                         <span
-                          className={`w-7 shrink-0 text-right font-mono tabular-nums ${
+                          className={`nw-day-num tabular-nums ${
                             isToday ? 'nw-today font-bold' : 'text-ink'
                           }`}
                         >
                           {cell.dayNum}
                         </span>
-                        <span className="w-8 shrink-0 font-mono text-xs text-ink-muted">
+                        <span className="nw-day-wd text-[0.8125rem] text-ink-muted">
                           {weekday}
                         </span>
-                        <span className="min-w-0 flex-1 truncate text-sm">
+                        <span className="nw-day-text min-w-0 flex-1 truncate text-[0.875rem]">
                           {shown.map((e, i) => (
                             <span
                               key={e.id}

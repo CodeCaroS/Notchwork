@@ -28,10 +28,13 @@
   --radius-xl: var(--jn-radius-l);
 }
 
+/* --nw-base: text baseline in a 24 px line; src/lib/baseline.ts measures the real font. */
 :root {
+  --nw-base: 18px;
+  --nw-base-s: 15px;
   --nw-canvas: var(--jn-color-paper);
   --nw-ink: var(--jn-color-ink);
-  --nw-dot: color-mix(in srgb, var(--jn-color-ink) 11%, transparent);
+  --nw-dot: color-mix(in srgb, var(--jn-color-ink) 22%, transparent);
   /* Older names still used inline (progress ring, month and bingo marks). */
   --nw-accent: var(--jn-color-accent);
   --nw-hairline: var(--jn-color-line);
@@ -114,8 +117,13 @@
 .nw-title-date { font-weight: var(--jn-weight-regular); color: var(--jn-color-quiet); }
 .font-mono { font-variant-numeric: tabular-nums; }
 
-/* Notebook page: a 24 px dot grid (joinery's space-4), lines two grid steps high,
-   so every entry sits on the dots like in a paper bullet journal. */
+/* Notebook page: a 24 px dot grid (joinery's space-4) set like a paper bullet journal.
+   Every text line box is one grid step high and starts on the grid, and the dot rows
+   sit on the text baselines (--nw-base below the top of a line box), so letters stand
+   on the dots instead of being crossed by them. Columns follow the dots too: the
+   signifier and the bullet are centered on a dot column and text starts on one.
+   The page has half a step of padding; each line adds half a step above and below
+   its text, so line boxes land on whole steps. */
 .nw-page {
   --nw-grid: 24px;
   /* The notebook sheet: recessed soft paper with dots, no frame around it. */
@@ -123,7 +131,9 @@
   border-radius: var(--jn-radius-l);
   background-image: radial-gradient(circle, var(--nw-dot) 1.2px, transparent 1.4px);
   background-size: var(--nw-grid) var(--nw-grid);
-  background-position: calc(var(--nw-grid) / 2) calc(var(--nw-grid) / 2);
+  /* A tile draws its dot in the middle: shift the tiles so dots fall at x = half a
+     step and y = the baseline. */
+  background-position: 0 calc(var(--nw-base) - var(--nw-grid) / 2);
   padding-block: calc(var(--nw-grid) / 2);
 }
 .nw-page[data-grid="off"] { background-image: none; }
@@ -134,8 +144,23 @@
   align-items: center;
 }
 
-.nw-page-month { --nw-grid: 18px; }
-.nw-day { display: flex; align-items: center; gap: 0.5rem; min-height: calc(var(--nw-grid) * 2); }
+/* Month calendar: a finer 18 px grid so a whole month fits, one line per day. The
+   line box sits half a step down, on the grid; number, weekday and entries share
+   its baseline, which the dot rows follow. Columns: the day number ends on a dot,
+   weekday and entries start on one. */
+.nw-page-month { --nw-grid: 18px; --nw-base: var(--nw-base-s); }
+.nw-day {
+  display: flex; align-items: baseline; box-sizing: border-box;
+  /* Exactly two steps: mixed text sizes on one baseline must not stretch the row. */
+  block-size: calc(var(--nw-grid) * 2); overflow: hidden;
+  padding-block: calc(var(--nw-grid) / 2);
+  font-size: 1rem; line-height: var(--nw-grid);
+}
+.nw-day > * { line-height: var(--nw-grid); }
+.nw-day-num { inline-size: calc(var(--nw-grid) * 2); padding-inline-end: calc(var(--nw-grid) / 2); text-align: end; flex-shrink: 0; }
+.nw-day-wd { inline-size: calc(var(--nw-grid) * 2); padding-inline-start: calc(var(--nw-grid) / 2); flex-shrink: 0; }
+.nw-day-text { padding-inline-start: calc(var(--nw-grid) / 2); }
+.nw-day-title { padding: calc(var(--nw-grid) / 2) 0; padding-inline-start: calc(var(--nw-grid) / 2); line-height: calc(var(--nw-grid) * 2); margin: 0; }
 .nw-day-week { box-shadow: inset 0 1px 0 var(--nw-hairline); }
 .nw-today {
   color: var(--jn-color-ink);
@@ -153,19 +178,39 @@
 .nw-choice:hover { background: var(--jn-color-soft); }
 .nw-choice:disabled { opacity: 0.5; }
 
-.nw-text { font-size: 1rem; line-height: var(--nw-grid, 24px); padding-block: 12px; margin: 0; }
-
-.nw-signifier {
-  display: inline-flex; align-items: center; justify-content: center;
-  inline-size: var(--nw-grid, 24px); block-size: 48px; flex-shrink: 0;
-  font-family: var(--font-mono); font-weight: 700; font-size: 1.1rem;
+.nw-text {
+  font-size: 1rem;
+  line-height: var(--nw-grid, 24px);
+  padding-block: calc(var(--nw-grid, 24px) / 2);
+  padding-inline: calc(var(--nw-grid, 24px) / 2) 0;
+  margin: 0;
+  color: var(--jn-color-ink);
 }
+/* Writable lines: no ruled line of their own, the dots are the line. Focus draws a
+   pencil stroke under the text without moving anything. */
+.nw-write {
+  border: 0;
+  background: transparent;
+  resize: none;
+  field-sizing: content;
+}
+.nw-write::placeholder { color: var(--jn-color-quiet); opacity: 1; }
+.nw-write:focus-visible { outline: none; box-shadow: inset 0 -2px 0 var(--jn-color-accent); }
 
+/* Signifier and bullet: one grid step wide each, centered on a dot column, their
+   symbol on the text baseline. The bullet's hit area reaches past its column so it
+   stays a comfortable target. */
+.nw-signifier,
 .nw-bullet {
-  display: inline-flex; align-items: center; justify-content: center;
-  inline-size: 40px; block-size: 48px; flex-shrink: 0; border-radius: var(--jn-radius-m);
-  font-size: 1.15rem;
+  display: inline-flex; align-items: flex-start; justify-content: center;
+  inline-size: var(--nw-grid, 24px); block-size: calc(var(--nw-grid, 24px) * 2); flex-shrink: 0;
+  padding-block-start: calc(var(--nw-grid, 24px) / 2);
+  line-height: var(--nw-grid, 24px);
+  font-weight: 700; font-size: 1.1rem;
 }
+
+.nw-bullet { position: relative; border-radius: var(--jn-radius-m); font-size: 1.15rem; }
+.nw-bullet::after { content: ""; position: absolute; inset: 0 calc(var(--jn-space-2) * -1); }
 }
 
 .dot-paper {
