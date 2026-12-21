@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import { CalendarDays, CheckSquare, Grid3X3, LayoutGrid, ListTodo, Settings } from 'lucide-react';
-import {
-  auth,
-  authFetch,
-  deleteCurrentFirebaseUser,
-  finishEmailSignInLink,
-  hasIncomingEmailSignInLink,
-  logOut,
-} from './lib/firebase.ts';
+import { authFetch } from './lib/api.ts';
+import { authClient, logOut } from './lib/auth-client.ts';
 import type {
   BingoCell,
   CollectionWithItems,
@@ -61,9 +54,9 @@ function readStoredTheme(): ThemeMode {
 }
 
 export default function App() {
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
+  const { data: session, isPending: sessionPending } = authClient.useSession();
+  const sessionUser = session?.user ?? null;
+  const authReady = !sessionPending;
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [locale, setLocale] = useState<Locale>(readStoredLocale);
@@ -133,7 +126,7 @@ export default function App() {
 
   // Global Cmd/Ctrl+K shortcut for instant search
   useEffect(() => {
-    if (!firebaseUser) return;
+    if (!sessionUser) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -142,7 +135,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [firebaseUser]);
+  }, [sessionUser]);
 
   // Sync theme class on <html>
   useEffect(() => {
@@ -169,26 +162,11 @@ export default function App() {
     }
   }, [locale]);
 
-  // Detect incoming email sign-in link on load
+  // Clear all journal state when the session ends
   useEffect(() => {
-    if (!hasIncomingEmailSignInLink()) return;
-    finishEmailSignInLink()
-      .then(() => setNeedsEmailConfirm(false))
-      .catch((err: unknown) => {
-        if (err instanceof Error && err.message === 'EMAIL_REQUIRED') {
-          setNeedsEmailConfirm(true);
-        } else {
-          setBannerError(getTranslations(readStoredLocale()).auth.signInFailed);
-        }
-      });
-  }, []);
-
-  // Subscribe to Firebase auth state
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setFirebaseUser(user);
-      setAuthReady(true);
-      if (!user) {
+    if (sessionPending) return;
+    {
+      if (!sessionUser) {
         setProfile(null);
         setDayEntries([]);
         setMonthEntries([]);
@@ -198,9 +176,8 @@ export default function App() {
         setBingoCells([]);
         setCollections([]);
       }
-    });
-    return () => unsubscribe();
-  }, []);
+    }
+  }, [sessionPending, sessionUser]);
 
   const loadProfile = useCallback(async () => {
     try {
@@ -315,35 +292,35 @@ export default function App() {
   }, [t.common.errorGeneric]);
 
   useEffect(() => {
-    if (!firebaseUser) return;
+    if (!sessionUser) return;
     setBannerError(null);
     void loadProfile();
-  }, [firebaseUser, loadProfile]);
+  }, [sessionUser, loadProfile]);
 
   useEffect(() => {
-    if (!firebaseUser) return;
+    if (!sessionUser) return;
     void loadDayEntries(selectedDate);
-  }, [firebaseUser, selectedDate, loadDayEntries]);
+  }, [sessionUser, selectedDate, loadDayEntries]);
 
   useEffect(() => {
-    if (!firebaseUser) return;
+    if (!sessionUser) return;
     void loadHabits(selectedYear);
-  }, [firebaseUser, selectedYear, loadHabits]);
+  }, [sessionUser, selectedYear, loadHabits]);
 
   useEffect(() => {
-    if (!firebaseUser || activeTab !== 'month') return;
+    if (!sessionUser || activeTab !== 'month') return;
     void loadMonthData(selectedMonth);
-  }, [firebaseUser, activeTab, selectedMonth, loadMonthData]);
+  }, [sessionUser, activeTab, selectedMonth, loadMonthData]);
 
   useEffect(() => {
-    if (!firebaseUser || activeTab !== 'bingo') return;
+    if (!sessionUser || activeTab !== 'bingo') return;
     void loadBingo(selectedYear);
-  }, [firebaseUser, activeTab, selectedYear, loadBingo]);
+  }, [sessionUser, activeTab, selectedYear, loadBingo]);
 
   useEffect(() => {
-    if (!firebaseUser || activeTab !== 'collections') return;
+    if (!sessionUser || activeTab !== 'collections') return;
     void loadCollections();
-  }, [firebaseUser, activeTab, loadCollections]);
+  }, [sessionUser, activeTab, loadCollections]);
 
   // Preference mutations
   const persistPreferences = async (patch: {
@@ -351,7 +328,7 @@ export default function App() {
     theme?: ThemeMode;
     highContrastSymbols?: boolean;
   }) => {
-    if (!firebaseUser) return;
+    if (!sessionUser) return;
     try {
       const res = await authFetch('/api/me', {
         method: 'PATCH',
@@ -806,21 +783,14 @@ export default function App() {
     try {
       const res = await authFetch('/api/account', { method: 'DELETE' });
       if (!res.ok) throw new Error('Account deletion failed');
-      try {
-        await deleteCurrentFirebaseUser();
-      } catch {
-        await logOut();
-      }
+      // The server already removed the session; refresh the client state.
+      await authClient.getSession({ query: { disableCookieCache: true } }).catch(() => undefined);
+      authClient.$store.notify('$sessionSignal');
       setActiveTab('today');
     } catch (err) {
       console.error(err);
       setBannerError(t.common.errorGeneric);
     }
-  };
-
-  const handleConfirmEmailLink = async (email: string) => {
-    await finishEmailSignInLink(email);
-    setNeedsEmailConfirm(false);
   };
 
   if (!authReady) {
@@ -831,16 +801,14 @@ export default function App() {
     );
   }
 
-  if (!firebaseUser) {
+  if (!sessionUser) {
     return (
       <>
         <AuthScreen
           locale={locale}
           theme={theme}
-          needsEmailConfirmation={needsEmailConfirm}
           onChangeLocale={handleChangeLocale}
           onToggleTheme={() => handleChangeTheme(theme === 'dark' ? 'light' : 'dark')}
-          onConfirmEmailLink={handleConfirmEmailLink}
           onOpenLegal={setLegalDoc}
         />
         {legalDoc && <LegalModal locale={locale} doc={legalDoc} onClose={() => setLegalDoc(null)} />}
@@ -1021,7 +989,9 @@ export default function App() {
             onChangeTheme={handleChangeTheme}
             onToggleHighContrast={handleToggleHighContrast}
             onExport={handleExport}
-            onSignOut={logOut}
+            onSignOut={async () => {
+              await logOut();
+            }}
             onDeleteAccount={handleDeleteAccount}
             onOpenLegal={setLegalDoc}
           />

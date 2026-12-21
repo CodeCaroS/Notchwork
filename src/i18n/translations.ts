@@ -41,21 +41,13 @@ export const translations = {
       subheadline:
         'Aufgaben, Termine, Notizen und Gewohnheiten mit Jahresraster — in unter zehn Sekunden erfasst, barrierefrei mit Symbolen und jederzeit als Markdown oder JSON exportierbar.',
       googleCta: 'Mit Google anmelden',
-      orDivider: 'oder per E-Mail-Link',
-      emailLabel: 'E-Mail-Adresse',
-      emailPlaceholder: 'name@beispiel.de',
-      sendLinkCta: 'Anmelde-Link senden',
-      sending: 'Wird gesendet…',
-      linkSent:
-        'Anmelde-Link wurde angefordert. Prüfe dein Postfach und öffne den Link in diesem Browser.',
-      emailNotEnabled:
-        'E-Mail-Link-Anmeldung ist in dieser Instanz noch nicht aktiviert. Bitte nutze „Mit Google anmelden“ oder aktiviere E-Mail-Link in der Firebase-Konsole.',
+      appleCta: 'Mit Apple anmelden',
       rateLimited:
         'Zu viele Anfragen in kurzer Zeit. Bitte warte einige Minuten und versuche es erneut.',
-      confirmEmailPrompt: 'Bitte gib deine E-Mail-Adresse erneut ein, um die Anmeldung abzuschließen.',
-      confirmEmailCta: 'Anmeldung abschließen',
-      otherProvidersNote:
-        'Apple-Anmeldung und Passkeys können vom Betreiber optional in der Authentifizierungs-Konsole ergänzt werden.',
+      noProviders:
+        'Auf diesem Server ist noch keine Anmeldung eingerichtet. Der Betreiber muss Google- oder Apple-Zugangsdaten hinterlegen.',
+      providersNote:
+        'Wir speichern nur Name und E-Mail-Adresse von Google oder Apple. Kein Passwort, keine Werbung.',
       imageAlt: 'Aufgeschlagenes Punktraster-Notizbuch neben einem Walnuss-Holzverbindungsklotz und einem mattschwarzen Füller.',
       trust1Title: 'EU-Datenbank (Frankfurt)',
       trust1Text: 'Deine Einträge liegen strikt getrennt pro Konto in PostgreSQL (europe-west3).',
@@ -65,7 +57,6 @@ export const translations = {
       trust3Text: 'Export als Obsidian-Markdown oder JSON sowie Konto-Löschung mit einem Klick.',
       legalImprint: 'Impressum',
       legalPrivacy: 'Datenschutz',
-      popupBlocked: 'Das Anmeldefenster wurde blockiert. Bitte erlaube Pop-ups für diese Seite.',
       signInFailed: 'Anmeldung fehlgeschlagen. Bitte versuche es erneut.',
     },
     today: {
@@ -339,21 +330,13 @@ export const translations = {
       subheadline:
         'Log tasks, events, notes, and daily habit levels in under ten seconds. Every year grid pairs color with distinct symbols, and your data exports cleanly to Markdown or JSON anytime.',
       googleCta: 'Continue with Google',
-      orDivider: 'or via email link',
-      emailLabel: 'Email address',
-      emailPlaceholder: 'name@example.com',
-      sendLinkCta: 'Send sign-in link',
-      sending: 'Sending…',
-      linkSent:
-        'Sign-in link requested. Check your inbox and open the link in this browser.',
-      emailNotEnabled:
-        'Email-link sign-in is not yet enabled on this instance. Please use “Continue with Google” or enable Email link in the Firebase Console.',
+      appleCta: 'Continue with Apple',
       rateLimited:
         'Too many requests in a short time. Please wait a few minutes and try again.',
-      confirmEmailPrompt: 'Please enter your email address again to complete sign-in.',
-      confirmEmailCta: 'Complete sign-in',
-      otherProvidersNote:
-        'Apple sign-in and passkeys can optionally be enabled by the operator in the authentication console.',
+      noProviders:
+        'Sign-in is not set up on this server yet. The operator needs to add Google or Apple credentials.',
+      providersNote:
+        'We only keep your name and email address from Google or Apple. No password, no ads.',
       imageAlt: 'Open archival dot-grid notebook beside a walnut wood joinery block and a matte black fountain pen.',
       trust1Title: 'EU Database (Frankfurt)',
       trust1Text: 'Your records live isolated per account in PostgreSQL (europe-west3).',
@@ -363,7 +346,6 @@ export const translations = {
       trust3Text: 'Export to Obsidian-ready Markdown or JSON, and delete your account in one click.',
       legalImprint: 'Imprint',
       legalPrivacy: 'Privacy Policy',
-      popupBlocked: 'Sign-in popup was blocked. Please allow popups for this site.',
       signInFailed: 'Sign-in failed. Please try again.',
     },
     today: {

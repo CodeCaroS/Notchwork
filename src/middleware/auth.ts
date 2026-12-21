@@ -1,33 +1,27 @@
 import type { Request, Response, NextFunction } from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
-import { adminAuth } from '../lib/firebase-admin.ts';
+import { fromNodeHeaders } from 'better-auth/node';
+import { auth, type AuthSession } from '../server/auth.ts';
 
 export interface AuthRequest extends Request {
-  user?: DecodedIdToken;
+  user?: AuthSession['user'];
 }
 
+/** Rejects requests without a valid session cookie. */
 export const requireAuth = async (
   req: AuthRequest,
   res: Response,
   next: NextFunction,
 ): Promise<void> => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Unauthorized: Missing token' });
-    return;
-  }
-
-  const token = authHeader.slice('Bearer '.length).trim();
-  if (!token) {
-    res.status(401).json({ error: 'Unauthorized: Empty token' });
-    return;
-  }
-
   try {
-    req.user = await adminAuth.verifyIdToken(token);
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+    if (!session) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    req.user = session.user;
     next();
   } catch (error) {
-    console.error('Error verifying Firebase ID token:', error);
-    res.status(401).json({ error: 'Unauthorized: Invalid token' });
+    console.error('Session check failed:', error);
+    res.status(401).json({ error: 'Unauthorized' });
   }
 };
