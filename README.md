@@ -6,15 +6,27 @@ A digital bullet journal: a "Heute" page with rapid logging, habits with levels 
 
 notchwork signs people in with Google or Apple only. Authentication runs on our own server ([Better Auth](https://www.better-auth.com)): sessions and linked accounts are stored in the app's Postgres database, the browser only gets an httpOnly session cookie, and all OAuth secrets stay in server environment variables. Sign-in buttons appear only for providers whose credentials are configured.
 
-## Run locally
+## Run with Docker
+
+1. Copy `.env.example` to `.env`. Set at least `SQL_PASSWORD`, `BETTER_AUTH_SECRET` and one sign-in provider
+2. Start: `docker compose up -d --build`
+3. Open http://localhost:3000
+
+The stack has two containers: the app and Postgres 17 (data in the `db-data` volume). Database migrations run automatically when the app starts. Change the host port with `APP_PORT` in `.env`.
+
+## Run without Docker
 
 Prerequisites: Node.js 22+ and a Postgres database.
 
 1. Install dependencies: `npm install`
 2. Copy `.env.example` to `.env` and fill in the database settings and at least one sign-in provider
-3. Create the tables: `npx drizzle-kit push --config src/db/drizzle.config.ts`
+3. Tables are created automatically on start (migrations in `drizzle/`)
 4. Start the app: `npm run dev` (serves on http://localhost:3000)
 
 For Google sign-in on localhost, add `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI of the OAuth client. Apple does not accept localhost; test Apple on a deployed https URL.
 
 Planned work is tracked in the GitHub issues.
+
+## Database changes
+
+After editing `src/db/schema.ts`, create a migration with `npx drizzle-kit generate --config src/db/drizzle.config.ts` and commit the new files in `drizzle/`.
