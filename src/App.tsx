@@ -462,6 +462,36 @@ export default function App() {
     }
   };
 
+  const handleScheduleTask = async (taskId: number, targetDate: string) => {
+    try {
+      const res = await authFetch('/api/entries/migrate-bulk', {
+        method: 'POST',
+        body: JSON.stringify({ taskIds: [taskId], targetDate, as: 'scheduled' }),
+      });
+      if (!res.ok) throw new Error('Schedule failed');
+      await Promise.all([loadMonthData(selectedMonth), loadDayEntries(selectedDate)]);
+      showToast(t.month.scheduledToast);
+    } catch (err) {
+      console.error(err);
+      setBannerError(t.common.errorGeneric);
+    }
+  };
+
+  const handleCancelTask = async (taskId: number) => {
+    try {
+      const res = await authFetch(`/api/entries/${taskId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'cancelled' }),
+      });
+      if (!res.ok) throw new Error('Cancel failed');
+      await Promise.all([loadMonthData(selectedMonth), loadDayEntries(selectedDate)]);
+      showToast(t.month.struckToast);
+    } catch (err) {
+      console.error(err);
+      setBannerError(t.common.errorGeneric);
+    }
+  };
+
   // Habit mutations
   const handleSetHabitLog = async (
     habitId: number,
@@ -943,6 +973,8 @@ export default function App() {
               setActiveTab('today');
             }}
             onMigrateBulk={handleMigrateBulk}
+            onScheduleTask={handleScheduleTask}
+            onCancelTask={handleCancelTask}
           />
         )}
 
