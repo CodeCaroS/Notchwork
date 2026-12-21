@@ -99,7 +99,8 @@ describe.skipIf(!run)('API', () => {
   });
 
   it('sends security headers with a strict CSP', async () => {
-    const res = await api('/');
+    // An API route: the built frontend (dist/) does not exist in CI.
+    const res = await api('/api/auth-providers');
     const csp = res.headers.get('content-security-policy') ?? '';
     expect(csp).toContain("script-src 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
