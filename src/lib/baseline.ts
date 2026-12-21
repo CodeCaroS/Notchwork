@@ -1,13 +1,13 @@
 /**
- * Measures where the text baseline sits in a line of body text with the font
- * this device actually renders, and stores it on <html>: --nw-base for the
+ * Measures where the text baseline sits in a line of page text with the page
+ * font this device actually renders, and stores it on <html>: --nw-base for the
  * 24 px daily pages, --nw-base-s for the 18 px month calendar. The notebook
  * pages put their dot rows there, so letters stand on the dots on every
  * platform (Segoe UI, SF Rounded and Roboto differ by a pixel or two).
  */
 function baselineIn(lineHeight: number): number | null {
   const probe = document.createElement('div');
-  probe.style.cssText = `position:absolute;visibility:hidden;inset-inline-start:-9999px;font-size:1rem;line-height:${lineHeight}px;font-family:var(--jn-font-sans)`;
+  probe.style.cssText = `position:absolute;visibility:hidden;inset-inline-start:-9999px;font-size:1rem;line-height:${lineHeight}px;font-family:var(--nw-page-font)`;
   probe.textContent = 'Hg';
   const mark = document.createElement('span');
   mark.style.cssText = 'display:inline-block;inline-size:0;block-size:0;vertical-align:baseline';

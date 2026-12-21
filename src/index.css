@@ -43,6 +43,16 @@
      marker mixed into the dark paper, a muted salmon that light text reads on
      (about 5.5:1). Light mode keeps the full marker. */
   --nw-marker: var(--jn-color-marker);
+  /* Font of the dotted journal pages, chosen in settings (src/hooks/usePageFont.ts).
+     Serif choices are Caroline's request: they read closer to handwriting. System
+     fonts only. */
+  --nw-page-font: var(--jn-font-sans);
+}
+:root[data-page-font="classic"] {
+  --nw-page-font: "Sitka Text", Charter, "Bitstream Charter", Cambria, Georgia, serif;
+}
+:root[data-page-font="book"] {
+  --nw-page-font: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif;
 }
 :root[data-scheme="dark"] {
   --nw-marker: color-mix(in srgb, var(--jn-color-marker) 38%, var(--jn-color-paper));
@@ -133,6 +143,7 @@
    The page has half a step of padding; each line adds half a step above and below
    its text, so line boxes land on whole steps. */
 .nw-page {
+  font-family: var(--nw-page-font);
   --nw-grid: 24px;
   /* The notebook sheet: recessed soft paper with dots, no frame around it. */
   background-color: var(--jn-color-soft);
@@ -271,3 +282,10 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Page font preview in settings: each choice is shown in its own face. */
+.nw-font-sans { font-family: var(--jn-font-sans); }
+.nw-font-classic { font-family: "Sitka Text", Charter, "Bitstream Charter", Cambria, Georgia, serif; }
+.nw-font-book { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif; }
+/* Headings on a page take the page font too, so they sit on the same dots. */
+.nw-page :is(h1, h2, h3) { font-family: inherit; }
