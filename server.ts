@@ -5,6 +5,8 @@ import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
 import { toNodeHandler } from 'better-auth/node';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { db } from './src/db/index.ts';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import { auth, enabledProviders } from './src/server/auth.ts';
 import { createRateLimiter } from './src/middleware/rateLimit.ts';
@@ -291,6 +293,11 @@ async function resolveUser(req: AuthRequest) {
 }
 
 async function createServer() {
+  // Apply pending database migrations (set RUN_MIGRATIONS=false to skip).
+  if (process.env.RUN_MIGRATIONS !== 'false') {
+    await migrate(db, { migrationsFolder: path.resolve(__dirname, 'drizzle') });
+  }
+
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
