@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
+import { Sheet } from './Sheet.tsx';
 import {
   HABIT_COLOR_SWATCHES,
   HABIT_SYMBOL_OPTIONS,
@@ -127,33 +128,15 @@ export function HabitEditorModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="habit-editor-title"
-      onClick={onClose}
+    <Sheet
+      id="habit-editor"
+      title={initial ? t.habits.editHabit : t.habits.newHabit}
+      closeLabel={t.common.close}
+      onClose={onClose}
+      className="nw-sheet-wide"
     >
-      <div
-        className="w-full max-w-xl max-h-[90vh] flex flex-col rounded-xl border border-hairline bg-surface"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-4 border-b border-hairline px-6 py-4">
-          <h2 id="habit-editor-title" className="font-display text-xl font-semibold text-ink">
-            {initial ? t.habits.editHabit : t.habits.newHabit}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink"
-            aria-label={t.common.close}
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col min-h-0 flex-1">
-          <div className="overflow-y-auto px-6 py-5 space-y-5">
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col">
+          <div className="space-y-5">
             {error && (
               <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
                 {error}
@@ -331,7 +314,7 @@ export function HabitEditorModal({
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-3 border-t border-hairline px-6 py-4">
+          <div className="sticky bottom-0 mt-5 flex items-center justify-end gap-3 border-t border-hairline bg-[var(--jn-color-raised)] pt-4">
             <button
               type="button"
               onClick={onClose}
@@ -348,7 +331,6 @@ export function HabitEditorModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Sheet>
   );
 }

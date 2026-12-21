@@ -60,9 +60,12 @@
 }
 
 @layer components {
-/* Tailwind preflight sets margin: 0 on everything, which pins native modal
-   dialogs to the top left. Give joinery dialogs their centring back. */
-.jn-dialog { margin: auto; }
+/* Tailwind's preflight and space-y utilities set margins on everything, which
+   pins native modal dialogs to a corner. Give joinery dialogs and sheets
+   their place back, whatever container they are rendered in. */
+.jn-dialog { margin: auto !important; }
+.jn-dialog.jn-sheet { margin: auto auto 0 !important; }
+.jn-dialog.nw-sheet-wide:not(.jn-sheet) { width: min(42rem, calc(100vw - 2rem)); max-height: 85dvh; overflow-y: auto; }
 
 /* Notebook page: a 24 px dot grid (joinery's space-4), lines two grid steps high,
    so every entry sits on the dots like in a paper bullet journal. */

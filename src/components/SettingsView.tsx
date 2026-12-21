@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Download, FileJson, FileText, LogOut, Moon, Sun, Trash2 } from 'lucide-react';
-import { HoldButton } from '@codecaros/joinery-react';
+import { Download, FileJson, FileText, LogOut, Trash2 } from 'lucide-react';
+import { HoldButton, SegmentedControl, ToggleSwitch } from '@codecaros/joinery-react';
 import { useDotGrid } from '../hooks/useDotGrid.ts';
 import type { Locale, ThemeMode, UserProfile } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
@@ -120,108 +120,57 @@ export function SettingsView({
       <section className="rounded-xl border border-hairline bg-surface divide-y divide-hairline">
         <div className="p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-0.5">
-            <h2 className="text-sm font-semibold text-ink">{t.account.languageLabel}</h2>
+            <h2 id="language-label" className="text-sm font-semibold text-ink">{t.account.languageLabel}</h2>
             <p className="text-xs text-ink-muted">Deutsch / English</p>
           </div>
-          <div className="inline-flex rounded-lg border border-hairline bg-canvas p-1">
-            <button
-              type="button"
-              onClick={() => onChangeLocale('de')}
-              className={`min-h-[36px] rounded-md px-3.5 text-xs font-semibold transition-colors ${
-                locale === 'de' ? 'bg-accent text-accent-ink' : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              Deutsch
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeLocale('en')}
-              className={`min-h-[36px] rounded-md px-3.5 text-xs font-semibold transition-colors ${
-                locale === 'en' ? 'bg-accent text-accent-ink' : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              English
-            </button>
-          </div>
+          <SegmentedControl
+            label={t.account.languageLabel}
+            value={locale}
+            onChange={(value) => onChangeLocale(value as Locale)}
+            options={[
+              { value: 'de', label: 'Deutsch' },
+              { value: 'en', label: 'English' },
+            ]}
+          />
         </div>
 
         <div className="p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-0.5">
-            <h2 className="text-sm font-semibold text-ink">{t.account.themeLabel}</h2>
-            <p className="text-xs text-ink-muted">
-              {theme === 'light' ? t.account.themeLight : t.account.themeDark}
-            </p>
-          </div>
-          <div className="inline-flex rounded-lg border border-hairline bg-canvas p-1">
-            <button
-              type="button"
-              onClick={() => onChangeTheme('light')}
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
-                theme === 'light' ? 'bg-accent text-accent-ink' : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              <Sun className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t.account.themeLight}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeTheme('dark')}
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
-                theme === 'dark' ? 'bg-accent text-accent-ink' : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              <Moon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t.account.themeDark}</span>
-            </button>
-          </div>
+          <h2 className="m-0 text-sm font-semibold text-ink">{t.account.themeLabel}</h2>
+          <SegmentedControl
+            label={t.account.themeLabel}
+            value={theme}
+            onChange={(value) => onChangeTheme(value as ThemeMode)}
+            options={[
+              { value: 'light', label: t.account.themeLight },
+              { value: 'dark', label: t.account.themeDark },
+            ]}
+          />
         </div>
 
-        <div className="p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-0.5 max-w-md">
-            <h2 id="symbols-label" className="text-sm font-semibold text-ink">{t.account.symbolsLabel}</h2>
-            <p className="text-xs text-ink-muted leading-relaxed">{t.account.symbolsDesc}</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-labelledby="symbols-label"
-            aria-checked={highContrastSymbols}
-            onClick={onToggleHighContrast}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
-              highContrastSymbols
-                ? 'border-accent bg-accent'
-                : 'border-hairline bg-surface-muted'
-            }`}
-          >
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-surface shadow-xs transition-transform ${
-                highContrastSymbols ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
+        <div className="p-5 space-y-1.5">
+          <ToggleSwitch
+            label={t.account.symbolsLabel}
+            checked={highContrastSymbols}
+            onChange={() => onToggleHighContrast()}
+            aria-describedby="symbols-desc"
+            className="w-full"
+          />
+          <p id="symbols-desc" className="text-xs text-ink-muted leading-relaxed max-w-md">
+            {t.account.symbolsDesc}
+          </p>
         </div>
 
-        <div className="p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-0.5 max-w-md">
-            <h2 id="dot-grid-label" className="text-sm font-semibold text-ink">{t.account.dotGridLabel}</h2>
-            <p className="text-xs text-ink-muted leading-relaxed">{t.account.dotGridDesc}</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-labelledby="dot-grid-label"
-            aria-checked={dotGrid}
-            onClick={() => setDotGrid(!dotGrid)}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
-              dotGrid ? 'border-accent bg-accent' : 'border-hairline bg-surface-muted'
-            }`}
-          >
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-surface shadow-xs transition-transform ${
-                dotGrid ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
+        <div className="p-5 space-y-1.5">
+          <ToggleSwitch
+            label={t.account.dotGridLabel}
+            checked={dotGrid}
+            onChange={(next) => setDotGrid(next)}
+            aria-describedby="dot-grid-desc"
+            className="w-full"
+          />
+          <p id="dot-grid-desc" className="text-xs text-ink-muted leading-relaxed max-w-md">
+            {t.account.dotGridDesc}
+          </p>
         </div>
 
         <div className="p-5 flex flex-wrap items-center justify-between gap-4">

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Contrast, Pencil, Plus, Printer } from 'lucide-react';
+import { SegmentedControl } from '@codecaros/joinery-react';
 import { addDaysISO, formatDateISO, parseDateISO, type HabitWithDetails, type Locale } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { YearGrid } from './YearGrid.tsx';
@@ -140,30 +141,15 @@ export function HabitsView({
       {/* View mode & accessibility strip */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-hairline bg-surface p-0.5">
-            <button
-              type="button"
-              onClick={() => setViewMode('year')}
-              className={`min-h-[34px] rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
-                viewMode === 'year'
-                  ? 'bg-accent text-accent-ink'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              {t.habits.viewYear}
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('week')}
-              className={`min-h-[34px] rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
-                viewMode === 'week'
-                  ? 'bg-accent text-accent-ink'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              {t.habits.viewWeek}
-            </button>
-          </div>
+          <SegmentedControl
+            label={t.habits.title}
+            value={viewMode}
+            onChange={(value) => setViewMode(value as 'year' | 'week')}
+            options={[
+              { value: 'year', label: t.habits.viewYear },
+              { value: 'week', label: t.habits.viewWeek },
+            ]}
+          />
 
           <button
             type="button"
