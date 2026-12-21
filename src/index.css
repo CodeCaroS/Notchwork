@@ -38,6 +38,14 @@
   /* Older names still used inline (progress ring, month and bingo marks). */
   --nw-accent: var(--jn-color-accent);
   --nw-hairline: var(--jn-color-line);
+  /* The highlighter stroke behind titles. pencil keeps its salmon marker bright in
+     dark mode, where light text over it would wash out: there the stroke is the
+     marker mixed into the dark paper, a muted salmon that light text reads on
+     (about 5.5:1). Light mode keeps the full marker. */
+  --nw-marker: var(--jn-color-marker);
+}
+:root[data-scheme="dark"] {
+  --nw-marker: color-mix(in srgb, var(--jn-color-marker) 38%, var(--jn-color-paper));
 }
 
 @layer base {
@@ -94,7 +102,7 @@
 /* The journal's signature: the salmon pencil mark as a highlighter stroke
    behind the lower half of a word (today's weekday, the current day). */
 .nw-marked {
-  box-shadow: inset 0 -0.6em 0 var(--jn-color-marker);
+  box-shadow: inset 0 -0.6em 0 var(--nw-marker);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
   padding-inline: 0.08em;
@@ -102,7 +110,7 @@
 
 /* The name in the app bar wears the same pencil mark. */
 .nw-appbar .jn-appbar__home { color: var(--jn-color-ink); }
-.nw-appbar .jn-appbar__title { box-shadow: inset 0 -0.55em 0 var(--jn-color-marker); padding-inline: 0.08em; }
+.nw-appbar .jn-appbar__title { box-shadow: inset 0 -0.55em 0 var(--nw-marker); padding-inline: 0.08em; }
 
 /* Page title: heavy weekday, the date beside it in regular weight. */
 .nw-title {
@@ -164,7 +172,7 @@
 .nw-day-week { box-shadow: inset 0 1px 0 var(--nw-hairline); }
 .nw-today {
   color: var(--jn-color-ink);
-  background: var(--jn-color-marker);
+  background: var(--nw-marker);
   border-radius: var(--jn-radius-s);
   padding-inline: 2px;
 }
