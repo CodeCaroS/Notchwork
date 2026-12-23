@@ -9,3 +9,5 @@ coverage/
 
 # AI Studio Firebase project config (not used, keep out of the repo)
 firebase-applet-config.json
+
+server.mjs

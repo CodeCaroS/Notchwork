@@ -6,3 +6,4 @@ dist
 .env.*
 firebase-applet-config.json
 *.log
+server.mjs
