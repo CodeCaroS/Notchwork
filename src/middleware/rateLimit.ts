@@ -26,11 +26,10 @@ export function createRateLimiter(options: {
   }
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    const forwarded = req.headers['x-forwarded-for'];
-    const clientIp =
-      typeof forwarded === 'string'
-        ? forwarded.split(',')[0].trim()
-        : req.socket.remoteAddress || 'unknown';
+    // req.ip honours the 'trust proxy' setting: it reads X-Forwarded-For only
+    // from trusted proxies, counted from the right. The leftmost entry comes
+    // from the client and could name any IP.
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     const key = `${options.keyPrefix}:${clientIp}`;
     const now = Date.now();
     const cutoff = now - options.windowMs;
