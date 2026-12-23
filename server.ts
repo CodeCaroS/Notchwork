@@ -3,12 +3,12 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { z } from 'zod';
-import { createServer as createViteServer } from 'vite';
+import compression from 'compression';
 import { toNodeHandler } from 'better-auth/node';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { db } from './src/db/index.ts';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
-import { auth, enabledProviders } from './src/server/auth.ts';
+import { auth, CLIENT_IP_HEADER, enabledProviders } from './src/server/auth.ts';
 import { createRateLimiter } from './src/middleware/rateLimit.ts';
 import {
   clearBingoYear,
@@ -371,8 +371,20 @@ async function createServer() {
     next();
   });
 
+  // Compress text answers (Brotli or gzip, with Vary: Accept-Encoding). Sign-in
+  // answers stay uncompressed: they carry secrets, and compressing secrets next
+  // to attacker-chosen text is what BREACH-style attacks measure.
+  app.use(
+    compression({
+      filter: (req, res) => !req.path.startsWith('/api/auth') && compression.filter(req, res),
+    }),
+  );
+
   // Better Auth must see the raw request body, so it is mounted before express.json().
-  app.all('/api/auth/*', toNodeHandler(auth));
+  app.all('/api/auth/*', (req, _res, next) => {
+    req.headers[CLIENT_IP_HEADER] = req.ip || req.socket.remoteAddress || '';
+    next();
+  }, toNodeHandler(auth));
 
   // Cross-site request forgery: the session cookie is SameSite=Lax, which OWASP
   // counts as an extra layer only. State-changing API calls must also come from
@@ -395,6 +407,13 @@ async function createServer() {
   });
 
   app.use(express.json({ limit: '256kb' }));
+
+  // API answers are personal: browsers may keep them but must ask again before
+  // reuse, and shared caches (proxies, CDNs) must not store them at all.
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'private, no-cache');
+    next();
+  });
 
   const generalApiLimiter = createRateLimiter({
     windowMs: 60_000,
@@ -1066,6 +1085,9 @@ async function createServer() {
 
   // Vite dev middleware vs production static serve
   if (!isProduction) {
+    // Vite is a build tool: loaded only in development, so the production
+    // bundle and image do not need it.
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -1073,8 +1095,27 @@ async function createServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    // Files under /assets carry a content hash in their name: a new build gets
+    // new names, so browsers may keep them for a year without asking. The page,
+    // the service worker and the manifest keep fixed names and must be checked
+    // on every load, or an old app would linger after an update.
+    app.use(
+      express.static(distPath, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          const rel = path.relative(distPath, filePath).replaceAll('\\', '/');
+          if (rel.startsWith('assets/')) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/\.(html|webmanifest)$|^(sw|registerSW|workbox-[\w-]+)\.js$/.test(rel)) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+          }
+        },
+      }),
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

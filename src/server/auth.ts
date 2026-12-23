@@ -10,6 +10,9 @@ import { authAccount, authSession, authUser, authVerification } from '../db/sche
  */
 
 const env = process.env;
+
+/** Header the server sets to the resolved client IP before Better Auth sees a request. */
+export const CLIENT_IP_HEADER = 'x-notchwork-client-ip';
 const baseURL = env['APP_URL'] || 'http://localhost:3000';
 
 const googleEnabled = Boolean(env['GOOGLE_CLIENT_ID'] && env['GOOGLE_CLIENT_SECRET']);
@@ -55,10 +58,11 @@ export const auth = betterAuth({
   advanced: {
     useSecureCookies: baseURL.startsWith('https://'),
     defaultCookieAttributes: { sameSite: 'lax', httpOnly: true },
-    // Behind a reverse proxy, name the header that carries the real client IP
-    // (e.g. x-forwarded-for). Only set this when the proxy overwrites it,
-    // otherwise clients could spoof it to dodge the rate limits.
-    ...(env['AUTH_IP_HEADER'] ? { ipAddress: { ipAddressHeaders: [env['AUTH_IP_HEADER']] } } : {}),
+    // The server resolves the client IP once (req.ip, which follows TRUST_PROXY)
+    // and hands it over in this header, overwriting whatever the client sent.
+    // So the sign-in limits count real clients: no spoofed X-Forwarded-For, and
+    // no single bucket shared by everyone when there is no proxy.
+    ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
   },
   rateLimit: {
     enabled: true,
