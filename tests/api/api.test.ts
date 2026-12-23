@@ -114,6 +114,17 @@ describe.skipIf(!run)('API', () => {
     expect(await res.json()).toEqual({ google: true });
   });
 
+  it('refuses state-changing requests from another site', async () => {
+    const user = await signIn('csrf@example.com');
+    const body = JSON.stringify({ entryDate: '2026-03-02', type: 'task', content: 'csrf' });
+    const foreign = await api('/api/entries', user.cookie, { method: 'POST', body, headers: { Origin: 'https://evil.example' } });
+    expect(foreign.status).toBe(403);
+    const crossSite = await api('/api/entries', user.cookie, { method: 'POST', body, headers: { 'Sec-Fetch-Site': 'cross-site' } });
+    expect(crossSite.status).toBe(403);
+    const own = await api('/api/entries', user.cookie, { method: 'POST', body, headers: { Origin: BASE } });
+    expect(own.status).toBe(201);
+  });
+
   it('rejects requests without a session', async () => {
     expect((await api('/api/me')).status).toBe(401);
     expect((await api('/api/entries?date=2026-12-21')).status).toBe(401);

@@ -323,7 +323,15 @@ async function createServer() {
   }
 
   const app = express();
-  app.set('trust proxy', 1);
+  // Which proxies may name the client IP in X-Forwarded-For. Off by default: a
+  // server reachable directly from the internet must not believe that header,
+  // or every request could claim a new IP and walk past the rate limits. Behind
+  // one reverse proxy that overwrites the header, set TRUST_PROXY=1.
+  const trustProxy = process.env.TRUST_PROXY?.trim();
+  app.set(
+    'trust proxy',
+    !trustProxy || trustProxy === 'false' ? false : /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy,
+  );
   app.disable('x-powered-by');
 
   const isProduction = process.env.NODE_ENV === 'production';
@@ -365,6 +373,26 @@ async function createServer() {
 
   // Better Auth must see the raw request body, so it is mounted before express.json().
   app.all('/api/auth/*', toNodeHandler(auth));
+
+  // Cross-site request forgery: the session cookie is SameSite=Lax, which OWASP
+  // counts as an extra layer only. State-changing API calls must also come from
+  // our own origin. Browsers send Origin (or at least Sec-Fetch-Site) on such
+  // requests; a request with neither is not from a browser page and carries no
+  // ambient cookies from a foreign site.
+  const appOrigin = new URL(process.env.APP_URL || 'http://localhost:3000').origin;
+  const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+  app.use('/api', (req, res, next) => {
+    if (!unsafeMethods.has(req.method)) return next();
+    const origin = req.get('origin');
+    const fetchSite = req.get('sec-fetch-site');
+    const foreignOrigin = origin !== undefined && origin !== appOrigin;
+    const foreignSite = fetchSite !== undefined && fetchSite !== 'same-origin' && fetchSite !== 'none';
+    if (foreignOrigin || (origin === undefined && foreignSite)) {
+      res.status(403).json({ error: 'Cross-site request refused.' });
+      return;
+    }
+    next();
+  });
 
   app.use(express.json({ limit: '256kb' }));
 
