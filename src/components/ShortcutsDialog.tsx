@@ -1,4 +1,4 @@
-import { Button, Dialog } from '@codecaros/joinery-react';
+import { Dialog } from '@codecaros/joinery-react';
 import type { Locale } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 
@@ -29,11 +29,6 @@ export function ShortcutsDialog({
       open={open}
       closeLabel={t.close}
       onClose={onClose}
-      actions={
-        <Button variant="secondary" onClick={onClose}>
-          {t.close}
-        </Button>
-      }
     >
       <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
         {rows.map(([keys, label]) => (

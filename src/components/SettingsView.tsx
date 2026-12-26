@@ -51,7 +51,7 @@ export function SettingsView({
     }
   };
 
-  // Hold-to-confirm replaces a typed confirmation word: one gesture, no accidental taps.
+  // Hold-to-confirm replaces a typed confirmation word: holding, or two separate presses for people who cannot hold.
   const handleConfirmDelete = async () => {
     if (deleting) return;
     setDeleting(true);

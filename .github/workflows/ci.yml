@@ -18,12 +18,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Known vulnerabilities in what the server runs
-        run: npm audit --omit=dev --omit=optional --omit=peer --audit-level=high
       - name: Typecheck
         run: npm run lint
       - name: Build
         run: npm run build
+      - name: Known vulnerabilities in what the server runs
+        if: ${{ !cancelled() }}
+        run: npm audit --omit=dev --omit=optional --omit=peer --audit-level=high
 
   test:
     runs-on: ubuntu-latest
