@@ -27,6 +27,7 @@ export function ShortcutsDialog({
       id="shortcuts"
       title={t.title}
       open={open}
+      closeLabel={t.close}
       onClose={onClose}
       actions={
         <Button variant="secondary" onClick={onClose}>

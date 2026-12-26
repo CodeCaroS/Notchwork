@@ -1326,7 +1326,7 @@ export default function App() {
         key={`toast-${toast?.id ?? 0}`}
         className="no-print"
         open={Boolean(toast && !toast.onAction)}
-        message={toast?.text}
+        message={toast?.text ?? ''}
         duration={2800}
         onExpire={() => setToast(null)}
       />
@@ -1334,8 +1334,9 @@ export default function App() {
         key={`undo-${toast?.id ?? 0}`}
         className="no-print"
         open={Boolean(toast?.onAction)}
-        message={toast?.text}
+        message={toast?.text ?? ''}
         undoLabel={toast?.actionLabel}
+        undoHint={t.common.undoHint}
         onUndo={() => {
           const action = toast?.onAction;
           setToast(null);
