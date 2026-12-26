@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Download, FileJson, FileText, LogOut, Trash2 } from 'lucide-react';
 import { Button, HoldButton, SegmentedControl, ToggleSwitch } from '@codecaros/joinery-react';
+import { asText } from '../lib/joinery';
 import { useDotGrid } from '../hooks/useDotGrid.ts';
 import { usePageFont, type PageFont } from '../hooks/usePageFont.ts';
 import type { Locale, ThemeMode, UserProfile } from '../shared/types.ts';
@@ -50,7 +51,7 @@ export function SettingsView({
     }
   };
 
-  // Hold-to-confirm replaces a typed confirmation word: one gesture, no accidental taps.
+  // Hold-to-confirm replaces a typed confirmation word: holding, or two separate presses for people who cannot hold.
   const handleConfirmDelete = async () => {
     if (deleting) return;
     setDeleting(true);
@@ -177,9 +178,9 @@ export function SettingsView({
           <SegmentedControl
             label={t.account.pageFontLabel}
             options={[
-              { value: 'sans', label: <span className="nw-font-sans">{t.account.pageFontSans}</span> },
-              { value: 'classic', label: <span className="nw-font-classic">{t.account.pageFontClassic}</span> },
-              { value: 'book', label: <span className="nw-font-book">{t.account.pageFontBook}</span> },
+              { value: 'sans', label: asText(<span className="nw-font-sans">{t.account.pageFontSans}</span>) },
+              { value: 'classic', label: asText(<span className="nw-font-classic">{t.account.pageFontClassic}</span>) },
+              { value: 'book', label: asText(<span className="nw-font-book">{t.account.pageFontBook}</span>) },
             ]}
             value={pageFont}
             onChange={(v) => setPageFont(v as PageFont)}
@@ -234,6 +235,8 @@ export function SettingsView({
         </p>
         <HoldButton
           hint={t.account.deleteHoldHint}
+          confirmLabel={t.account.deleteHoldConfirm}
+          confirmedLabel={t.account.deleteHoldConfirmed}
           aria-disabled={deleting ? 'true' : undefined}
           onConfirm={() => void handleConfirmDelete()}
         >

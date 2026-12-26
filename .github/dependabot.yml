@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+    labels: [dependencies]
+    ignore:
+      - { dependency-name: "@types/node", update-types: ["version-update:semver-major"] } # follows the Node version of the Dockerfile
+    groups:
+      small: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    labels: [dependencies]
+    groups:
+      actions: { patterns: ["*"] }

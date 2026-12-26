@@ -16,7 +16,7 @@ function usePhone() {
 
 interface SheetProps {
   id: string;
-  title: ReactNode;
+  title: string;
   closeLabel: string;
   onClose: () => void;
   children: ReactNode;
@@ -36,7 +36,7 @@ export function Sheet({ id, title, closeLabel, onClose, children, className }: S
       {children}
     </BottomSheet>
   ) : (
-    <Dialog id={id} title={title} open onClose={onClose} className={className}>
+    <Dialog id={id} title={title} open closeLabel={closeLabel} onClose={onClose} className={className}>
       {children}
     </Dialog>
   );
