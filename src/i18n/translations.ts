@@ -21,6 +21,7 @@ export const translations = {
       close: 'Schließen',
       loading: 'Wird geladen…',
       errorGeneric: 'Ein Fehler ist aufgetreten. Bitte versuche es erneut.',
+      syncRejected: 'Der Server hat eine Änderung nicht angenommen.',
       savedOffline: 'Auf dem Gerät gespeichert, wird gesendet, sobald du wieder online bist',
       synced: 'Offline-Einträge gesendet',
       pendingSync: 'wartet auf Verbindung',
@@ -153,6 +154,8 @@ export const translations = {
       saving: 'Speichert…',
       saved: 'Gespeichert',
       error: 'Nicht gespeichert, bitte erneut versuchen',
+      offline: 'Auf dem Gerät gespeichert',
+      loadError: 'Rückblick konnte nicht geladen werden',
       morning: {
         label: 'Morgens',
         prompt: 'Was ist heute wirklich wichtig?',
@@ -201,6 +204,9 @@ export const translations = {
       weekdays: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'],
     },
     account: {
+      signOutUnsentTitle: 'Abmelden, obwohl noch etwas nicht gesendet ist?',
+      signOutUnsentBody: 'Nicht gesendete Änderungen: {n}. Beim Abmelden gehen sie verloren.',
+      signOutAnyway: 'Trotzdem abmelden',
       title: 'Export & Konto',
       subtitle: 'Deine Daten gehören dir — exportiere sie jederzeit oder lösche dein Konto dauerhaft.',
       profileHeading: 'Konto',
@@ -395,6 +401,7 @@ export const translations = {
       close: 'Close',
       loading: 'Loading…',
       errorGeneric: 'Something went wrong. Please try again.',
+      syncRejected: 'The server did not accept a change.',
       savedOffline: 'Saved on this device, sent when you are online again',
       synced: 'Offline entries sent',
       pendingSync: 'waiting for connection',
@@ -527,6 +534,8 @@ export const translations = {
       saving: 'Saving…',
       saved: 'Saved',
       error: 'Not saved, please try again',
+      offline: 'Saved on this device',
+      loadError: 'Could not load the reflection',
       morning: {
         label: 'Morning',
         prompt: 'What really matters today?',
@@ -575,6 +584,9 @@ export const translations = {
       weekdays: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
     },
     account: {
+      signOutUnsentTitle: 'Sign out with unsent changes?',
+      signOutUnsentBody: 'Unsent changes: {n}. They are lost when you sign out.',
+      signOutAnyway: 'Sign out anyway',
       title: 'Export & Account',
       subtitle: 'Your data belongs to you — export anytime or permanently erase your account.',
       profileHeading: 'Account',

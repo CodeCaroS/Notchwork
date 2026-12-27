@@ -305,6 +305,78 @@ describe.skipIf(!run)('API', () => {
     expect(after.cells).toHaveLength(4);
   });
 
+  it('saves an entry once, however often it is sent, and takes its status along', async () => {
+    const user = await signIn('twice@example.com');
+    const other = await signIn('twice-other@example.com');
+    const body = JSON.stringify({ entryDate: '2026-05-04', type: 'task', content: 'once', status: 'done', clientId: 'abcdef123456' });
+    const send = async (cookie: string) =>
+      ((await (await api('/api/entries', cookie, { method: 'POST', body })).json()) as { entry: { id: number; status: string } }).entry;
+    const [first, second] = [await send(user.cookie), await send(user.cookie)];
+    expect(first.status).toBe('done');
+    expect(second.id).toBe(first.id);
+    // The id counts per person: nobody gets another person's entry back.
+    expect((await send(other.cookie)).id).not.toBe(first.id);
+    const { entries } = (await (await api('/api/entries?date=2026-05-04', user.cookie)).json()) as { entries: unknown[] };
+    expect(entries).toHaveLength(1);
+  });
+
+  it('copies a task once when it is migrated twice at the same time', async () => {
+    const user = await signIn('race@example.com');
+    const { entry } = (await (
+      await api('/api/entries', user.cookie, { method: 'POST', body: JSON.stringify({ entryDate: '2026-05-04', type: 'task', content: 'move me' }) })
+    ).json()) as { entry: { id: number } };
+    const migrate = () =>
+      api('/api/entries/migrate-bulk', user.cookie, { method: 'POST', body: JSON.stringify({ taskIds: [entry.id], targetDate: '2026-05-05' }) });
+    await Promise.all(Array.from({ length: 6 }, migrate));
+    const { entries } = (await (await api('/api/entries?date=2026-05-05', user.cookie)).json()) as { entries: unknown[] };
+    expect(entries).toHaveLength(1);
+  });
+
+  it('creates the starter habits and lists once for parallel requests', async () => {
+    const user = await signIn('starter@example.com');
+    const start = (path: string) => api(path, user.cookie, { method: 'POST', body: JSON.stringify({ locale: 'en' }) });
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => start(i % 2 ? '/api/habits/starter' : '/api/collections/starter')),
+    );
+    expect(answers.every((res) => res.status === 201)).toBe(true);
+    const { habits } = (await (await api('/api/habits', user.cookie)).json()) as { habits: unknown[] };
+    const { collections } = (await (await api('/api/collections', user.cookie)).json()) as { collections: unknown[] };
+    expect([habits.length, collections.length]).toEqual([3, 3]);
+  });
+
+  it('keeps the note of a habit day until it is removed, and lists logs across years', async () => {
+    const user = await signIn('notes@example.com');
+    await api('/api/habits/starter', user.cookie, { method: 'POST', body: '{}' });
+    type Habit = { id: number; levels: { id: number }[]; logs: { logDate: string; levelId: number | null; note: string | null }[] };
+    const load = async (range: string) =>
+      ((await (await api(`/api/habits?${range}`, user.cookie)).json()) as { habits: Habit[] }).habits[0];
+    const { id: habitId, levels } = await load('from=2026-01-01&to=2027-12-31');
+    const log = (data: object) =>
+      api('/api/habit-logs', user.cookie, { method: 'PUT', body: JSON.stringify({ habitId, logDate: '2026-12-31', ...data }) });
+    const logs = async () => (await load('from=2026-01-01&to=2027-12-31')).logs;
+
+    await log({ levelId: levels[2].id, note: '5 km' });
+    await log({ levelId: levels[0].id });
+    expect(await logs()).toMatchObject([{ logDate: '2026-12-31', levelId: levels[0].id, note: '5 km' }]);
+    await log({ levelId: null });
+    expect(await logs()).toMatchObject([{ levelId: null, note: '5 km' }]);
+    expect((await load('from=2027-01-01&to=2027-12-31')).logs).toEqual([]);
+    await log({ levelId: null, note: null });
+    expect(await logs()).toEqual([]);
+    expect((await api('/api/habits?from=2026-02-31&to=2026-12-31', user.cookie)).status).toBe(400);
+  });
+
+  it('refuses days that do not exist, ids out of range and characters Postgres cannot store', async () => {
+    const user = await signIn('strict@example.com');
+    const create = (data: object) =>
+      api('/api/entries', user.cookie, { method: 'POST', body: JSON.stringify({ entryDate: '2026-05-04', type: 'task', content: 'x', ...data }) });
+    expect((await create({ entryDate: '2026-02-31' })).status).toBe(400);
+    expect((await create({ content: 'secret\0text' })).status).toBe(400);
+    expect((await api('/api/search?q=%00', user.cookie)).status).toBe(400);
+    expect((await api('/api/entries?month=2026-13', user.cookie)).status).toBe(400);
+    expect((await api('/api/entries/99999999999', user.cookie, { method: 'DELETE' })).status).toBe(400);
+  });
+
   it('validates entry input', async () => {
     const { cookie } = await signIn('val@example.com');
     const bad = [

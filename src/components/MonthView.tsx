@@ -17,7 +17,7 @@ interface MonthViewProps {
   onMigrateBulk: (taskIds: number[], targetDate: string) => Promise<void>;
   onScheduleTask: (taskId: number, targetDate: string) => Promise<void>;
   onCancelTask: (taskId: number) => Promise<void>;
-  onAddMonthTask: (monthKey: string, content: string) => Promise<void>;
+  onAddMonthTask: (monthKey: string, content: string) => Promise<boolean>;
   onPlaceOnDay: (taskId: number, dateISO: string) => Promise<void>;
 }
 
@@ -365,7 +365,10 @@ export function MonthView({
                 const text = newMonthTask.trim();
                 if (!text) return;
                 setNewMonthTask('');
-                void onAddMonthTask(monthKey, text);
+                void onAddMonthTask(monthKey, text).then((saved) => {
+                  // Give the text back instead of losing it.
+                  if (!saved) setNewMonthTask((current) => current || text);
+                });
               }}
             >
               <span className="nw-bullet text-ink" aria-hidden="true">

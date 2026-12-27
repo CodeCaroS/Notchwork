@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { changeView } from '@codecaros/joinery-core/behaviors/view.js';
 import { CalendarDays, CheckSquare, Grid3X3, LayoutGrid, ListTodo, Search, Settings } from 'lucide-react';
-import { AppBar, BottomBar, Button, Toast, UndoToast } from '@codecaros/joinery-react';
+import { AppBar, BottomBar, Button, ConfirmDialog, Toast, UndoToast } from '@codecaros/joinery-react';
 import { authFetch } from './lib/api.ts';
 import { authClient, logOut } from './lib/auth-client.ts';
 import type {
@@ -32,15 +32,25 @@ import { LegalModal, type LegalDocType } from './components/LegalModal.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { ShortcutsDialog } from './components/ShortcutsDialog.tsx';
 import {
-  clearOutbox,
+  forgetLocalData,
+  forgetReadableData,
+  readKnownUser,
+  readPendingPreferences,
+  rememberUser,
+  writePendingPreferences,
+  type Preferences,
+} from './lib/localData.ts';
+import {
   enqueue,
   flushOutbox,
   isNetworkError,
+  newClientId,
+  newLocalId,
   onOutboxChange,
   outboxItems,
+  RETRY_MS,
+  type FlushResult,
 } from './lib/outbox.ts';
-
-const API_CACHE = 'notchwork-api';
 
 /** Entries typed offline, shown in the day's log until the server has them. */
 function pendingEntriesFor(dateISO: string): JournalEntry[] {
@@ -51,13 +61,14 @@ function pendingEntriesFor(dateISO: string): JournalEntry[] {
         entryDate: string;
         type: EntryType;
         content: string;
+        status?: EntryStatus;
         priority?: boolean;
       };
       return {
         id: item.localId,
         entryDate: body.entryDate,
         type: body.type,
-        status: 'open' as EntryStatus,
+        status: body.status ?? 'open',
         priority: Boolean(body.priority),
         monthOnly: false,
         content: body.content,
@@ -69,14 +80,33 @@ function pendingEntriesFor(dateISO: string): JournalEntry[] {
     .filter((entry) => entry.entryDate === dateISO);
 }
 
-/** Forget everything this browser kept for the signed-in person. */
-async function forgetLocalData() {
-  clearOutbox();
-  try {
-    await caches.delete(API_CACHE);
-  } catch {
-    // No Cache Storage (old browser or private mode): nothing to delete.
-  }
+interface HabitLogWrite {
+  habitId: number;
+  logDate: string;
+  levelId: number | null;
+  /** Missing: the note of that day stays as it is. */
+  note?: string | null;
+}
+
+function withLog(habits: HabitWithDetails[], write: HabitLogWrite): HabitWithDetails[] {
+  return habits.map((habit) => {
+    if (habit.id !== write.habitId) return habit;
+    const existing = habit.logs.find((log) => log.logDate === write.logDate);
+    const others = habit.logs.filter((log) => log.logDate !== write.logDate);
+    const note = write.note !== undefined ? write.note : (existing?.note ?? null);
+    if (write.levelId === null && !note) return { ...habit, logs: others };
+    return {
+      ...habit,
+      logs: [...others, { id: existing?.id ?? newLocalId(), habitId: habit.id, logDate: write.logDate, levelId: write.levelId, note }],
+    };
+  });
+}
+
+/** Habit taps the server does not have yet, laid over what it (or the offline copy) answered. */
+function withPendingLogs(habits: HabitWithDetails[]): HabitWithDetails[] {
+  return outboxItems()
+    .filter((item) => item.url === '/api/habit-logs')
+    .reduce((current, item) => withLog(current, JSON.parse(item.body) as HabitLogWrite), habits);
 }
 
 type ActiveTab = 'today' | 'habits' | 'month' | 'bingo' | 'collections' | 'account';
@@ -110,11 +140,69 @@ function readStoredTheme(): ThemeMode {
   return 'light';
 }
 
+/** Finds out who is signed in and opens that person's journal. */
 export default function App() {
-  const { data: session, isPending: sessionPending } = authClient.useSession();
-  const sessionUser = session?.user ?? null;
-  const authReady = !sessionPending;
+  const { data: session, error: sessionError, isPending: sessionPending, refetch: refetchSession } =
+    authClient.useSession();
+  // A failed check (offline, server restarting) says nothing about the session:
+  // the person signed in last keeps their journal. Only an answer signs out.
+  const [knownUser, setKnownUser] = useState(readKnownUser);
+  const [checkedOnce, setCheckedOnce] = useState(false);
+  const sessionUnknown = !session && (Boolean(sessionError) || (sessionPending && checkedOnce));
+  const signedOut = !session && !sessionUnknown && !sessionPending;
+  const confirmedUserId = session?.user.id ?? null;
+  // A journal opens only once this browser's data belongs to that person, so
+  // nothing another person left here is ever read into it.
+  const switching = confirmedUserId !== null && confirmedUserId !== knownUser?.id;
+  const userId = switching ? null : (confirmedUserId ?? (sessionUnknown ? (knownUser?.id ?? null) : null));
+  const authReady = !switching && (!sessionPending || checkedOnce);
+  useEffect(() => {
+    if (!sessionPending) setCheckedOnce(true);
+  }, [sessionPending]);
 
+  useLayoutEffect(() => {
+    if (!confirmedUserId) return;
+    rememberUser(confirmedUserId);
+    setKnownUser({ id: confirmedUserId });
+  }, [confirmedUserId]);
+
+  useEffect(() => {
+    if (!signedOut) return;
+    void forgetReadableData();
+    setKnownUser(null);
+  }, [signedOut]);
+
+  // Ask again while it is unknown whether the session still holds.
+  useEffect(() => {
+    if (!sessionUnknown || sessionPending) return;
+    const check = () => void refetchSession();
+    const timer = window.setInterval(check, RETRY_MS);
+    window.addEventListener('online', check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', check);
+    };
+  }, [sessionUnknown, sessionPending, refetchSession]);
+
+  // The key gives every person a fresh journal: no state of one reaches the next.
+  return (
+    <Journal
+      key={userId ?? 'signed-out'}
+      userId={userId}
+      authReady={authReady}
+      onForgetUser={() => setKnownUser(null)}
+    />
+  );
+}
+
+interface JournalProps {
+  userId: string | null;
+  authReady: boolean;
+  /** Signed out or account deleted. */
+  onForgetUser: () => void;
+}
+
+function Journal({ userId, authReady, onForgetUser }: JournalProps) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [locale, setLocale] = useState<Locale>(readStoredLocale);
   const [theme, setTheme] = useState<ThemeMode>(readStoredTheme);
@@ -188,10 +276,14 @@ export default function App() {
   } | null>(null);
 
   const [editingHabit, setEditingHabit] = useState<HabitWithDetails | null | undefined>(undefined);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(null);
 
   const t = getTranslations(locale);
+  // For loaders and effects: they need the words, but must not run again when the language changes.
+  const tRef = useRef(t);
+  tRef.current = t;
 
   // One toast at a time, shown with joinery's Toast, or UndoToast when it
   // offers an action. A new message replaces the old one and restarts the time.
@@ -211,7 +303,7 @@ export default function App() {
   // (never while typing in a field). ? lists them.
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   useEffect(() => {
-    if (!sessionUser) return;
+    if (!userId) return;
     const tabs: ActiveTab[] = ['today', 'habits', 'month', 'bingo', 'collections'];
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -249,7 +341,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sessionUser]);
+  }, [userId]);
 
   // Sync theme class on <html>
   useEffect(() => {
@@ -273,42 +365,42 @@ export default function App() {
     }
   }, [locale]);
 
-  // Clear all journal state when the session ends
-  useEffect(() => {
-    if (sessionPending) return;
-    {
-      if (!sessionUser) {
-        void forgetLocalData();
-        setProfile(null);
-        setDayEntries([]);
-        setMonthEntries([]);
-        setOpenBacklog([]);
-        setFutureMonths([]);
-        setHabits([]);
-        setBingoCells([]);
-        setCollections([]);
-      }
-    }
-  }, [sessionPending, sessionUser]);
-
   // Send writes from the offline outbox when the connection comes back.
   const [outboxCount, setOutboxCount] = useState(() => outboxItems().length);
   useEffect(() => onOutboxChange(() => setOutboxCount(outboxItems().length)), []);
+
+  const sendPreferences = useCallback(async () => {
+    const patch = readPendingPreferences();
+    try {
+      const res = await authFetch('/api/me', { method: 'PATCH', body: JSON.stringify(patch) });
+      if (!res.ok) return;
+      const data = (await res.json()) as { user: UserProfile };
+      // Changed again meanwhile? Then that newer choice is on its way itself.
+      if (JSON.stringify(readPendingPreferences()) !== JSON.stringify(patch)) return;
+      writePendingPreferences({});
+      setProfile(data.user);
+    } catch (err) {
+      console.error(err); // offline: sent with the next start
+    }
+  }, []);
 
   const loadProfile = useCallback(async () => {
     try {
       const res = await authFetch('/api/me');
       if (!res.ok) throw new Error('Failed to load profile');
       const data = (await res.json()) as { user: UserProfile };
-      setProfile(data.user);
-      setLocale(data.user.locale);
-      setTheme(data.user.theme);
-      setHighContrastSymbols(data.user.highContrastSymbols);
+      const pending = readPendingPreferences();
+      const user = { ...data.user, ...pending };
+      setProfile(user);
+      setLocale(user.locale);
+      setTheme(user.theme);
+      setHighContrastSymbols(user.highContrastSymbols);
+      if (Object.keys(pending).length > 0) void sendPreferences();
     } catch (err) {
       console.error(err);
-      setBannerError(t.common.errorGeneric);
+      setBannerError(tRef.current.common.errorGeneric);
     }
-  }, [t.common.errorGeneric]);
+  }, [sendPreferences]);
 
   // Only the newest day load may write its result. Without this, a slower answer
   // for an earlier day (say today) lands after the one for the day now open and
@@ -319,6 +411,8 @@ export default function App() {
       const seq = ++dayLoadSeq.current;
       const isCurrent = () => seq === dayLoadSeq.current;
       setLoadingDay(true);
+      // The page turns at once: no other day's lines under this day's title.
+      setDayEntries((prev) => (prev.every((e) => e.entryDate === dateISO) ? prev : []));
       try {
         const res = await authFetch(`/api/entries?date=${encodeURIComponent(dateISO)}`);
         if (!res.ok) throw new Error('Failed to fetch entries');
@@ -332,38 +426,49 @@ export default function App() {
       } catch (err) {
         if (!isCurrent()) return;
         console.error(err);
-        if (isNetworkError(err)) {
-          setDayEntries(pendingEntriesFor(dateISO));
-        } else {
-          setBannerError(t.common.errorGeneric);
+        setDayEntries((prev) => [...prev.filter((e) => e.id > 0), ...pendingEntriesFor(dateISO)]);
+        if (!isNetworkError(err)) {
+          setBannerError(tRef.current.common.errorGeneric);
         }
       } finally {
         if (isCurrent()) setLoadingDay(false);
       }
     },
-    [t.common.errorGeneric],
+    [],
   );
 
-  const loadHabits = useCallback(
-    async (year: number) => {
-      setLoadingHabits(true);
-      try {
-        const res = await authFetch(`/api/habits?year=${year}`);
-        if (!res.ok) throw new Error('Failed to fetch habits');
-        const data = (await res.json()) as { habits: HabitWithDetails[] };
-        setHabits(data.habits);
-      } catch (err) {
-        console.error(err);
-        setBannerError(t.common.errorGeneric);
-      } finally {
-        setLoadingHabits(false);
-      }
-    },
-    [t.common.errorGeneric],
+  // Habits come with the logs of every year on screen: the year picker, the open
+  // day and the last seven days can be in different ones. One more year before
+  // them keeps a streak going across New Year.
+  // While a year is typed, the date field reports 0002, 0020 and so on: skip those.
+  const habitYears = [selectedYear, Number(selectedDate.slice(0, 4)), new Date().getFullYear()].filter(
+    (year) => year >= 1900 && year <= 2200,
   );
+  const habitFrom = `${Math.min(...habitYears) - 1}-01-01`;
+  const habitTo = `${Math.max(...habitYears)}-12-31`;
+  const habitLoadSeq = useRef(0);
+  const loadHabits = useCallback(async () => {
+    const seq = ++habitLoadSeq.current;
+    setLoadingHabits(true);
+    try {
+      const res = await authFetch(`/api/habits?from=${habitFrom}&to=${habitTo}`);
+      if (!res.ok) throw new Error('Failed to fetch habits');
+      const data = (await res.json()) as { habits: HabitWithDetails[] };
+      if (seq === habitLoadSeq.current) setHabits(withPendingLogs(data.habits));
+    } catch (err) {
+      if (seq !== habitLoadSeq.current) return;
+      console.error(err);
+      setBannerError(tRef.current.common.errorGeneric);
+    } finally {
+      if (seq === habitLoadSeq.current) setLoadingHabits(false);
+    }
+  }, [habitFrom, habitTo]);
 
+  const monthLoadSeq = useRef(0);
+  const bingoLoadSeq = useRef(0);
   const loadMonthData = useCallback(
     async (monthKey: string) => {
+      const seq = ++monthLoadSeq.current;
       setLoadingMonth(true);
       try {
         const firstOfMonth = `${monthKey}-01`;
@@ -377,35 +482,41 @@ export default function App() {
         const mData = (await monthRes.json()) as { entries: JournalEntry[] };
         const oData = (await openRes.json()) as { entries: JournalEntry[] };
         const fData = (await futureRes.json()) as { months: FutureMonthSummary[] };
+        if (seq !== monthLoadSeq.current) return;
         setMonthEntries(mData.entries);
         setOpenBacklog(oData.entries);
         setFutureMonths(fData.months);
       } catch (err) {
+        if (seq !== monthLoadSeq.current) return;
         console.error(err);
-        setBannerError(t.common.errorGeneric);
+        setBannerError(tRef.current.common.errorGeneric);
       } finally {
-        setLoadingMonth(false);
+        if (seq === monthLoadSeq.current) setLoadingMonth(false);
       }
     },
-    [t.common.errorGeneric],
+    [],
   );
 
   const loadBingo = useCallback(
     async (year: number) => {
+      const seq = ++bingoLoadSeq.current;
       setLoadingBingo(true);
+      setBingoCells((prev) => prev.filter((cell) => cell.year === year));
       try {
         const res = await authFetch(`/api/bingo?year=${year}`);
         if (!res.ok) throw new Error('Failed to fetch bingo');
         const data = (await res.json()) as { cells: BingoCell[] };
+        if (seq !== bingoLoadSeq.current) return;
         setBingoCells(data.cells);
       } catch (err) {
+        if (seq !== bingoLoadSeq.current) return;
         console.error(err);
-        setBannerError(t.common.errorGeneric);
+        setBannerError(tRef.current.common.errorGeneric);
       } finally {
-        setLoadingBingo(false);
+        if (seq === bingoLoadSeq.current) setLoadingBingo(false);
       }
     },
-    [t.common.errorGeneric],
+    [],
   );
 
   const loadCollections = useCallback(async () => {
@@ -417,62 +528,47 @@ export default function App() {
       setCollections(data.collections);
     } catch (err) {
       console.error(err);
-      setBannerError(t.common.errorGeneric);
+      setBannerError(tRef.current.common.errorGeneric);
     } finally {
       setLoadingCollections(false);
     }
-  }, [t.common.errorGeneric]);
+  }, []);
 
   useEffect(() => {
-    if (!sessionUser) return;
+    if (!userId) return;
     setBannerError(null);
     void loadProfile();
-  }, [sessionUser, loadProfile]);
+  }, [userId, loadProfile]);
 
   useEffect(() => {
-    if (!sessionUser) return;
+    if (!userId) return;
     void loadDayEntries(selectedDate);
-  }, [sessionUser, selectedDate, loadDayEntries]);
+  }, [userId, selectedDate, loadDayEntries]);
 
   useEffect(() => {
-    if (!sessionUser) return;
-    void loadHabits(selectedYear);
-  }, [sessionUser, selectedYear, loadHabits]);
+    if (!userId) return;
+    void loadHabits();
+  }, [userId, loadHabits]);
 
   useEffect(() => {
-    if (!sessionUser || activeTab !== 'month') return;
+    if (!userId || activeTab !== 'month') return;
     void loadMonthData(selectedMonth);
-  }, [sessionUser, activeTab, selectedMonth, loadMonthData]);
+  }, [userId, activeTab, selectedMonth, loadMonthData]);
 
   useEffect(() => {
-    if (!sessionUser || activeTab !== 'bingo') return;
+    if (!userId || activeTab !== 'bingo') return;
     void loadBingo(selectedYear);
-  }, [sessionUser, activeTab, selectedYear, loadBingo]);
+  }, [userId, activeTab, selectedYear, loadBingo]);
 
   useEffect(() => {
-    if (!sessionUser || activeTab !== 'collections') return;
+    if (!userId || activeTab !== 'collections') return;
     void loadCollections();
-  }, [sessionUser, activeTab, loadCollections]);
+  }, [userId, activeTab, loadCollections]);
 
   // Preference mutations
-  const persistPreferences = async (patch: {
-    locale?: Locale;
-    theme?: ThemeMode;
-    highContrastSymbols?: boolean;
-  }) => {
-    if (!sessionUser) return;
-    try {
-      const res = await authFetch('/api/me', {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { user: UserProfile };
-        setProfile(data.user);
-      }
-    } catch (err) {
-      console.error(err);
-    }
+  const persistPreferences = async (patch: Preferences) => {
+    writePendingPreferences({ ...readPendingPreferences(), ...patch });
+    if (userId) await sendPreferences();
   };
 
   const handleChangeLocale = (next: Locale) => {
@@ -493,53 +589,80 @@ export default function App() {
 
   // Entry mutations
   const reloadAfterSync = useRef<() => Promise<unknown>>(async () => undefined);
-  reloadAfterSync.current = () => Promise.all([loadDayEntries(selectedDate), loadHabits(selectedYear)]);
+  reloadAfterSync.current = () => Promise.all([loadDayEntries(selectedDate), loadHabits()]);
+
+  /** Sends what waits in the outbox and says so when something was refused. */
+  const syncOutbox = useCallback(async (): Promise<FlushResult> => {
+    const result = await flushOutbox();
+    const entryMoved = [...result.sent, ...result.rejected].some((item) => item.url === '/api/entries');
+    if (entryMoved || result.rejected.length > 0) await reloadAfterSync.current();
+    if (result.rejected.length > 0) {
+      // Show the refused text, so it can be typed again.
+      const texts = result.rejected.flatMap((item) => {
+        const body = JSON.parse(item.body) as Record<string, unknown>;
+        return [body.content, body.morning, body.evening, body.note].filter(
+          (text): text is string => typeof text === 'string' && text !== '',
+        );
+      });
+      setBannerError([tRef.current.common.syncRejected, ...texts].join(' '));
+    }
+    return result;
+  }, []);
+
   useEffect(() => {
-    if (!sessionUser) return;
+    if (!userId) return;
     const flush = async () => {
-      if (outboxItems().length === 0) return;
-      const sent = await flushOutbox();
-      if (sent > 0) {
-        await reloadAfterSync.current();
-        showToast(t.common.synced);
-      }
+      if (outboxItems().length === 0 || document.visibilityState === 'hidden') return;
+      const { sent } = await syncOutbox();
+      if (sent.length > 0) showToast(tRef.current.common.synced);
     };
     void flush();
+    const timer = window.setInterval(flush, RETRY_MS);
     window.addEventListener('online', flush);
-    return () => window.removeEventListener('online', flush);
-  }, [sessionUser, showToast, t.common.synced]);
+    document.addEventListener('visibilitychange', flush);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', flush);
+      document.removeEventListener('visibilitychange', flush);
+    };
+  }, [userId, showToast, syncOutbox]);
+
+  /** Adds an entry to the open page, if it belongs there and is not on it yet. */
+  const showEntry = (entry: JournalEntry) => {
+    if (entry.entryDate !== selectedDateRef.current) return;
+    setDayEntries((prev) => (prev.some((e) => e.id === entry.id) ? prev : [...prev, entry]));
+  };
 
   const handleAddEntry = async (payload: {
     entryDate: string;
     type: EntryType;
     content: string;
     priority: boolean;
+    status?: EntryStatus;
   }): Promise<JournalEntry | null> => {
+    const body = JSON.stringify({ ...payload, clientId: newClientId() });
     try {
       const res = await authFetch('/api/entries', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body,
       });
       if (!res.ok) throw new Error('Create failed');
       const data = (await res.json()) as { entry: JournalEntry };
-      if (payload.entryDate === selectedDate) {
-        setDayEntries((prev) => [...prev, data.entry]);
-      }
+      showEntry(data.entry);
       return data.entry;
     } catch (err) {
       if (isNetworkError(err)) {
         // Offline: keep the entry in the outbox and show it right away.
-        const localId = -Date.now();
-        enqueue({ localId, url: '/api/entries', method: 'POST', body: JSON.stringify(payload) });
+        const localId = newLocalId();
+        enqueue({ localId, url: '/api/entries', method: 'POST', body });
         const pending = pendingEntriesFor(payload.entryDate).find((e) => e.id === localId) ?? null;
-        if (pending && payload.entryDate === selectedDate) {
-          setDayEntries((prev) => [...prev, pending]);
-        }
+        if (pending) showEntry(pending);
         showToast(t.common.savedOffline);
         return pending;
       }
       console.error(err);
-      setBannerError(t.common.errorGeneric);
+      // With the text: its field may hold another line by now.
+      setBannerError(`${t.common.errorGeneric} ${payload.content}`);
       return null;
     }
   };
@@ -547,7 +670,7 @@ export default function App() {
   const handleUpdateEntry = async (
     id: number,
     patch: { content?: string; status?: EntryStatus; priority?: boolean; entryDate?: string },
-  ) => {
+  ): Promise<boolean> => {
     try {
       const res = await authFetch(`/api/entries/${id}`, {
         method: 'PATCH',
@@ -556,14 +679,18 @@ export default function App() {
       if (!res.ok) throw new Error('Update failed');
       const data = (await res.json()) as { entry: JournalEntry };
       setDayEntries((prev) => prev.map((e) => (e.id === id ? data.entry : e)));
+      return true;
     } catch (err) {
       console.error(err);
       setBannerError(t.common.errorGeneric);
+      return false;
     }
   };
 
   const handleMigrateEntryTomorrow = async (entry: JournalEntry) => {
-    const tomorrow = addDaysISO(entry.entryDate, 1);
+    const today = formatDateISO(new Date());
+    // From a past page, tomorrow is still the day after today.
+    const tomorrow = addDaysISO(entry.entryDate > today ? entry.entryDate : today, 1);
     try {
       const res = await authFetch('/api/entries/migrate-bulk', {
         method: 'POST',
@@ -590,17 +717,13 @@ export default function App() {
         showToast(t.today.deletedToast, {
           label: t.common.undo,
           onClick: () => {
-            void (async () => {
-              const recreated = await handleAddEntry({
-                entryDate: deleted.entryDate,
-                type: deleted.type,
-                content: deleted.content,
-                priority: deleted.priority,
-              });
-              if (recreated && deleted.status !== 'open') {
-                await handleUpdateEntry(recreated.id, { status: deleted.status });
-              }
-            })();
+            void handleAddEntry({
+              entryDate: deleted.entryDate,
+              type: deleted.type,
+              content: deleted.content,
+              priority: deleted.priority,
+              status: deleted.status,
+            });
           },
         });
       }
@@ -640,7 +763,7 @@ export default function App() {
     }
   };
 
-  const handleAddMonthTask = async (monthKey: string, content: string) => {
+  const handleAddMonthTask = async (monthKey: string, content: string): Promise<boolean> => {
     try {
       const res = await authFetch('/api/entries', {
         method: 'POST',
@@ -648,9 +771,11 @@ export default function App() {
       });
       if (!res.ok) throw new Error('Create failed');
       await loadMonthData(selectedMonth);
+      return true;
     } catch (err) {
       console.error(err);
       setBannerError(t.common.errorGeneric);
+      return false;
     }
   };
 
@@ -691,67 +816,26 @@ export default function App() {
     levelId: number | null,
     note?: string | null,
   ) => {
-    const previousHabits = habits;
-    const targetHabit = habits.find((h) => h.id === habitId);
-    const existingLog = targetHabit?.logs.find((l) => l.logDate === dateISO);
-    const resolvedNote = note !== undefined ? note : (existingLog?.note ?? null);
+    const key = `habit:${habitId}:${dateISO}`;
+    // A tap that still waits may carry a note; the new tap must not drop it.
+    const waiting = outboxItems().find((item) => item.key === key);
+    const write: HabitLogWrite = {
+      ...(waiting ? (JSON.parse(waiting.body) as HabitLogWrite) : {}),
+      habitId,
+      logDate: dateISO,
+      levelId,
+      ...(note !== undefined ? { note } : {}),
+    };
+    setHabits((prev) => withLog(prev, write));
 
-    setHabits((prev) =>
-      prev.map((h) => {
-        if (h.id !== habitId) return h;
-        const filtered = h.logs.filter((l) => l.logDate !== dateISO);
-        if (levelId === null) {
-          return { ...h, logs: filtered };
-        }
-        return {
-          ...h,
-          logs: [
-            ...filtered,
-            {
-              id: existingLog?.id ?? -Date.now(),
-              habitId,
-              logDate: dateISO,
-              levelId,
-              note: resolvedNote,
-            },
-          ],
-        };
-      }),
-    );
-
-    try {
-      const payload: {
-        habitId: number;
-        logDate: string;
-        levelId: number | null;
-        note?: string | null;
-      } = { habitId, logDate: dateISO, levelId };
-      if (note !== undefined || existingLog?.note != null) {
-        payload.note = resolvedNote;
-      }
-      const res = await authFetch('/api/habit-logs', {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) throw new Error('Log update failed');
-      showToast(t.common.saved);
-    } catch (err) {
-      if (isNetworkError(err)) {
-        // Offline: the tap stays on screen and goes out once the connection is back.
-        enqueue({
-          localId: -Date.now(),
-          key: `habit:${habitId}:${dateISO}`,
-          url: '/api/habit-logs',
-          method: 'PUT',
-          body: JSON.stringify({ habitId, logDate: dateISO, levelId, note: resolvedNote }),
-        });
-        showToast(t.common.savedOffline);
-        return;
-      }
-      console.error(err);
-      setHabits(previousHabits);
-      setBannerError(t.common.errorGeneric);
-    }
+    // Every tap goes through the outbox: one queue, so an older tap can never
+    // arrive after a newer one.
+    const localId = newLocalId();
+    enqueue({ localId, key, url: '/api/habit-logs', method: 'PUT', body: JSON.stringify(write) });
+    const { rejected } = await syncOutbox();
+    if (rejected.some((item) => item.localId === localId)) return;
+    const stillWaiting = outboxItems().some((item) => item.localId === localId);
+    showToast(stillWaiting ? t.common.savedOffline : t.common.saved);
   };
 
   const handleSaveHabit = async (payload: {
@@ -773,7 +857,7 @@ export default function App() {
       }),
     });
     if (!res.ok) throw new Error('Save habit failed');
-    await loadHabits(selectedYear);
+    await loadHabits();
     showToast(t.common.saved);
   };
 
@@ -790,7 +874,7 @@ export default function App() {
         body: JSON.stringify({ locale }),
       });
       if (!res.ok) throw new Error('Starter habits failed');
-      await loadHabits(selectedYear);
+      await loadHabits();
     } catch (err) {
       console.error(err);
       setBannerError(t.common.errorGeneric);
@@ -798,7 +882,7 @@ export default function App() {
   };
 
   // Bingo mutations
-  const handleSaveBingoCell = async (cell: BingoCell) => {
+  const handleSaveBingoCell = async (cell: BingoCell): Promise<boolean> => {
     const prev = bingoCells;
     setBingoCells((current) => {
       const filtered = current.filter((c) => c.position !== cell.position);
@@ -823,10 +907,12 @@ export default function App() {
         const filtered = current.filter((c) => c.position !== data.cell.position);
         return [...filtered, data.cell].sort((a, b) => a.position - b.position);
       });
+      return true;
     } catch (err) {
       console.error(err);
       setBingoCells(prev);
       setBannerError(t.common.errorGeneric);
+      return false;
     }
   };
 
@@ -917,7 +1003,7 @@ export default function App() {
     }
   };
 
-  const handleAddCollectionItem = async (collectionId: number, content: string) => {
+  const handleAddCollectionItem = async (collectionId: number, content: string): Promise<boolean> => {
     try {
       const res = await authFetch(`/api/collections/${collectionId}/items`, {
         method: 'POST',
@@ -930,9 +1016,11 @@ export default function App() {
       setCollections((prev) =>
         prev.map((c) => (c.id === collectionId ? { ...c, items: [...c.items, data.item] } : c)),
       );
+      return true;
     } catch (err) {
       console.error(err);
       setBannerError(t.common.errorGeneric);
+      return false;
     }
   };
 
@@ -973,8 +1061,8 @@ export default function App() {
 
   const handleSendItemToToday = async (content: string) => {
     const today = formatDateISO(new Date());
-    await handleAddEntry({ entryDate: today, type: 'task', content, priority: false });
-    showToast(t.collections.sentToToday);
+    const created = await handleAddEntry({ entryDate: today, type: 'task', content, priority: false });
+    if (created && created.id > 0) showToast(t.collections.sentToToday);
   };
 
   const handleLoadStarterCollections = async () => {
@@ -1014,11 +1102,26 @@ export default function App() {
     }
   };
 
+  // Forget the local copy only once the server has ended the session.
+  const signOut = async () => {
+    try {
+      const { error } = await logOut();
+      if (error) throw new Error('Sign-out failed');
+      onForgetUser();
+      await forgetLocalData();
+    } catch (err) {
+      console.error(err);
+      setBannerError(t.common.errorGeneric);
+    }
+  };
+
   // Delete account permanently
   const handleDeleteAccount = async () => {
     try {
       const res = await authFetch('/api/account', { method: 'DELETE' });
       if (!res.ok) throw new Error('Account deletion failed');
+      onForgetUser();
+      await forgetLocalData();
       // The server already removed the session; refresh the client state.
       await authClient.getSession({ query: { disableCookieCache: true } }).catch(() => undefined);
       authClient.$store.notify('$sessionSignal');
@@ -1037,7 +1140,7 @@ export default function App() {
     );
   }
 
-  if (!sessionUser) {
+  if (!userId) {
     return (
       <>
         <AuthScreen
@@ -1123,6 +1226,7 @@ export default function App() {
             habits={habits}
             highContrastSymbols={highContrastSymbols}
             loading={loadingDay}
+            onSync={syncOutbox}
             onChangeDate={(nextDate) => {
               setSelectedDate(nextDate);
               const yr = Number(nextDate.slice(0, 4));
@@ -1180,6 +1284,7 @@ export default function App() {
 
         {activeTab === 'bingo' && (
           <BingoView
+            key={selectedYear}
             locale={locale}
             year={selectedYear}
             cells={bingoCells}
@@ -1219,8 +1324,9 @@ export default function App() {
             onToggleHighContrast={handleToggleHighContrast}
             onExport={handleExport}
             onSignOut={async () => {
-              await forgetLocalData();
-              await logOut();
+              if (outboxItems().length > 0) await syncOutbox();
+              if (outboxItems().length > 0) setConfirmSignOut(true);
+              else await signOut();
             }}
             onDeleteAccount={handleDeleteAccount}
             onOpenLegal={setLegalDoc}
@@ -1323,6 +1429,23 @@ export default function App() {
           onExport={(fmt) => void handleExport(fmt)}
         />
       )}
+
+      <ConfirmDialog
+        id="sign-out-unsent"
+        open={confirmSignOut}
+        title={t.account.signOutUnsentTitle}
+        cancelLabel={t.common.cancel}
+        confirmLabel={t.account.signOutAnyway}
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={() => {
+          setConfirmSignOut(false);
+          void signOut();
+        }}
+      >
+        <p className="m-0 text-sm text-ink-muted">
+          {t.account.signOutUnsentBody.replace('{n}', String(outboxCount))}
+        </p>
+      </ConfirmDialog>
 
       <ShortcutsDialog locale={locale} open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       {legalDoc && <LegalModal locale={locale} doc={legalDoc} onClose={() => setLegalDoc(null)} />}

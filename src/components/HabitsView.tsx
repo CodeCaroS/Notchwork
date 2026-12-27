@@ -78,7 +78,7 @@ export function HabitsView({
     const current = habit.logs.find((l) => l.logDate === dateISO);
     const idx = habit.levels.findIndex((l) => l.id === current?.levelId);
     const nextLevelId = idx === -1 ? habit.levels[0].id : idx + 1 < habit.levels.length ? habit.levels[idx + 1].id : null;
-    void onSetLog(habit.id, dateISO, nextLevelId, current?.note ?? null);
+    void onSetLog(habit.id, dateISO, nextLevelId);
   };
 
   return (

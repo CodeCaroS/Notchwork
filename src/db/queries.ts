@@ -14,10 +14,43 @@ import {
 } from './schema.ts';
 import type { EntryStatus, EntryType, Locale, ThemeMode } from '../shared/types.ts';
 
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** The database itself, or the transaction a caller already opened. */
+type Executor = typeof db | Transaction;
+
+/**
+ * Logs what failed without what was written: Drizzle's error carries the SQL
+ * parameters, and those are journal text. The new error has no `cause` for the
+ * same reason, because the routes log it.
+ */
 function wrapDbError(context: string, error: unknown): never {
-  console.error(`Database error (${context}):`, error);
-  throw new Error('Database operation failed. Please try again later.', { cause: error });
+  let source: unknown = error;
+  while (source instanceof Error && source.cause) source = source.cause;
+  const { code, constraint, table } = (source ?? {}) as Record<string, unknown>;
+  console.error(`Database error (${context}):`, { code, constraint, table });
+  throw new Error('Database operation failed. Please try again later.');
 }
+
+/**
+ * Lets one request per person at a time run what follows, until the
+ * transaction ends. Use it before "is there none yet? then create it".
+ */
+async function lockForUser(tx: Transaction, userId: number) {
+  await tx.execute(sql`select pg_advisory_xact_lock(${userId})`);
+}
+
+const entryColumns = {
+  id: entries.id,
+  entryDate: entries.entryDate,
+  type: entries.type,
+  status: entries.status,
+  priority: entries.priority,
+  monthOnly: entries.monthOnly,
+  content: entries.content,
+  sortOrder: entries.sortOrder,
+  createdAt: entries.createdAt,
+  updatedAt: entries.updatedAt,
+};
 
 export async function getOrCreateUser(uid: string, email: string, displayName?: string | null) {
   try {
@@ -195,8 +228,10 @@ export async function createEntry(
     entryDate: string;
     type: EntryType;
     content: string;
+    status?: EntryStatus;
     priority?: boolean;
     monthOnly?: boolean;
+    clientId?: string;
   },
 ) {
   try {
@@ -206,24 +241,21 @@ export async function createEntry(
         userId,
         entryDate: input.entryDate,
         type: input.type,
-        status: 'open',
+        status: input.status ?? 'open',
         priority: Boolean(input.priority),
         monthOnly: Boolean(input.monthOnly),
         content: input.content,
+        clientId: input.clientId,
       })
-      .returning({
-        id: entries.id,
-        entryDate: entries.entryDate,
-        type: entries.type,
-        status: entries.status,
-        priority: entries.priority,
-        monthOnly: entries.monthOnly,
-        content: entries.content,
-        sortOrder: entries.sortOrder,
-        createdAt: entries.createdAt,
-        updatedAt: entries.updatedAt,
-      });
-    return created;
+      .onConflictDoNothing({ target: [entries.userId, entries.clientId] })
+      .returning(entryColumns);
+    if (created || !input.clientId) return created;
+    // Sent before, but the answer got lost: hand out the entry saved then.
+    const [existing] = await db
+      .select(entryColumns)
+      .from(entries)
+      .where(and(eq(entries.userId, userId), eq(entries.clientId, input.clientId)));
+    return existing;
   } catch (error) {
     wrapDbError('createEntry', error);
   }
@@ -293,9 +325,11 @@ export async function migrateTasksBulk(
 ) {
   try {
     return await db.transaction(async (tx) => {
+      // Closing the open tasks also claims them: a second request for the same
+      // task finds none open any more, so nothing is copied twice.
       const sourceTasks = await tx
-        .select()
-        .from(entries)
+        .update(entries)
+        .set({ status: markAs, updatedAt: new Date() })
         .where(
           and(
             eq(entries.userId, userId),
@@ -303,19 +337,11 @@ export async function migrateTasksBulk(
             eq(entries.status, 'open'),
             inArray(entries.id, taskIds),
           ),
-        );
+        )
+        .returning(entryColumns);
 
       if (sourceTasks.length === 0) return [];
-
-      await tx
-        .update(entries)
-        .set({ status: markAs, updatedAt: new Date() })
-        .where(
-          and(
-            eq(entries.userId, userId),
-            inArray(entries.id, sourceTasks.map((t) => t.id)),
-          ),
-        );
+      sourceTasks.sort((a, b) => a.id - b.id);
 
       const inserted = await tx
         .insert(entries)
@@ -350,7 +376,8 @@ export async function migrateTasksBulk(
   }
 }
 
-export async function listHabitsWithYearLogs(userId: number, year: number) {
+/** Habits with their levels and the logs from one day to another (both included). */
+export async function listHabitsWithLogs(userId: number, from: string, to: string) {
   try {
     const userHabits = await db
       .select({
@@ -381,8 +408,6 @@ export async function listHabitsWithYearLogs(userId: number, year: number) {
       .where(inArray(habitLevels.habitId, habitIds))
       .orderBy(asc(habitLevels.rank), asc(habitLevels.id));
 
-    const startDate = `${year}-01-01`;
-    const endDate = `${year}-12-31`;
     const logs = await db
       .select({
         id: habitLogs.id,
@@ -395,8 +420,8 @@ export async function listHabitsWithYearLogs(userId: number, year: number) {
       .where(
         and(
           eq(habitLogs.userId, userId),
-          gte(habitLogs.logDate, startDate),
-          lte(habitLogs.logDate, endDate),
+          gte(habitLogs.logDate, from),
+          lte(habitLogs.logDate, to),
         ),
       )
       .orderBy(asc(habitLogs.logDate));
@@ -421,7 +446,7 @@ export async function listHabitsWithYearLogs(userId: number, year: number) {
       logs: logsByHabit.get(h.id) ?? [],
     }));
   } catch (error) {
-    wrapDbError('listHabitsWithYearLogs', error);
+    wrapDbError('listHabitsWithLogs', error);
   }
 }
 
@@ -432,9 +457,10 @@ export async function createHabitWithLevels(
     description?: string | null;
     levels: Array<{ label: string; color: string; symbol: string }>;
   },
+  executor: Executor = db,
 ) {
   try {
-    return await db.transaction(async (tx) => {
+    return await executor.transaction(async (tx) => {
       const [habit] = await tx
         .insert(habits)
         .values({
@@ -623,16 +649,30 @@ export async function upsertHabitLog(
       }
     }
 
+    // A request without a note leaves the day's note alone; an empty one removes it.
+    const keepNote = input.note === undefined;
+    const thisDay = and(
+      eq(habitLogs.userId, userId),
+      eq(habitLogs.habitId, input.habitId),
+      eq(habitLogs.logDate, input.logDate),
+    );
+
     if (input.levelId === null && !input.note) {
-      await db
-        .delete(habitLogs)
-        .where(
-          and(
-            eq(habitLogs.userId, userId),
-            eq(habitLogs.habitId, input.habitId),
-            eq(habitLogs.logDate, input.logDate),
-          ),
-        );
+      if (keepNote) {
+        const [kept] = await db
+          .update(habitLogs)
+          .set({ levelId: null, updatedAt: new Date() })
+          .where(and(thisDay, ne(habitLogs.note, '')))
+          .returning({
+            id: habitLogs.id,
+            habitId: habitLogs.habitId,
+            logDate: habitLogs.logDate,
+            levelId: habitLogs.levelId,
+            note: habitLogs.note,
+          });
+        if (kept) return kept;
+      }
+      await db.delete(habitLogs).where(thisDay);
       return { cleared: true as const, habitId: input.habitId, logDate: input.logDate };
     }
 
@@ -650,7 +690,7 @@ export async function upsertHabitLog(
         target: [habitLogs.habitId, habitLogs.logDate],
         set: {
           levelId: input.levelId,
-          note: input.note ?? null,
+          ...(keepNote ? {} : { note: input.note || null }),
           updatedAt: new Date(),
         },
       })
@@ -845,81 +885,84 @@ export async function saveReflection(
 
 export async function createStarterHabitsForUser(userId: number, locale: Locale) {
   try {
-    const existing = await db
-      .select({ id: habits.id })
-      .from(habits)
-      .where(eq(habits.userId, userId))
-      .limit(1);
+    return await db.transaction(async (tx) => {
+      await lockForUser(tx, userId);
+      const existing = await tx
+        .select({ id: habits.id })
+        .from(habits)
+        .where(eq(habits.userId, userId))
+        .limit(1);
 
-    if (existing.length > 0) {
-      return [];
-    }
+      if (existing.length > 0) {
+        return [];
+      }
 
-    const templates =
-      locale === 'en'
-        ? [
-            {
-              name: 'Reading',
-              description: 'Pages or minutes spent reading a book',
-              levels: [
-                { label: '10 min', color: '#5FA599', symbol: '◐' },
-                { label: '30 min', color: '#264D47', symbol: '●' },
-                { label: '60+ min', color: '#8C6D46', symbol: '★' },
-              ],
-            },
-            {
-              name: 'Movement',
-              description: 'Walk, stretch, or workout',
-              levels: [
-                { label: 'Short walk', color: '#5FA599', symbol: '○' },
-                { label: 'Active session', color: '#3F5E78', symbol: '▲' },
-                { label: 'Full workout', color: '#264D47', symbol: '◆' },
-              ],
-            },
-            {
-              name: 'Deep Focus',
-              description: 'Uninterrupted work without distractions',
-              levels: [
-                { label: '1 block', color: '#B87D3B', symbol: '◐' },
-                { label: '2+ blocks', color: '#264D47', symbol: '■' },
-              ],
-            },
-          ]
-        : [
-            {
-              name: 'Lesen',
-              description: 'Seiten oder Minuten mit einem Buch',
-              levels: [
-                { label: '10 Min.', color: '#5FA599', symbol: '◐' },
-                { label: '30 Min.', color: '#264D47', symbol: '●' },
-                { label: '60+ Min.', color: '#8C6D46', symbol: '★' },
-              ],
-            },
-            {
-              name: 'Bewegung',
-              description: 'Spaziergang, Dehnen oder Training',
-              levels: [
-                { label: 'Kurz', color: '#5FA599', symbol: '○' },
-                { label: 'Aktiv', color: '#3F5E78', symbol: '▲' },
-                { label: 'Intensiv', color: '#264D47', symbol: '◆' },
-              ],
-            },
-            {
-              name: 'Fokuszeit',
-              description: 'Konzentriertes Arbeiten ohne Ablenkung',
-              levels: [
-                { label: '1 Block', color: '#B87D3B', symbol: '◐' },
-                { label: '2+ Blöcke', color: '#264D47', symbol: '■' },
-              ],
-            },
-          ];
+      const templates =
+        locale === 'en'
+          ? [
+              {
+                name: 'Reading',
+                description: 'Pages or minutes spent reading a book',
+                levels: [
+                  { label: '10 min', color: '#5FA599', symbol: '◐' },
+                  { label: '30 min', color: '#264D47', symbol: '●' },
+                  { label: '60+ min', color: '#8C6D46', symbol: '★' },
+                ],
+              },
+              {
+                name: 'Movement',
+                description: 'Walk, stretch, or workout',
+                levels: [
+                  { label: 'Short walk', color: '#5FA599', symbol: '○' },
+                  { label: 'Active session', color: '#3F5E78', symbol: '▲' },
+                  { label: 'Full workout', color: '#264D47', symbol: '◆' },
+                ],
+              },
+              {
+                name: 'Deep Focus',
+                description: 'Uninterrupted work without distractions',
+                levels: [
+                  { label: '1 block', color: '#B87D3B', symbol: '◐' },
+                  { label: '2+ blocks', color: '#264D47', symbol: '■' },
+                ],
+              },
+            ]
+          : [
+              {
+                name: 'Lesen',
+                description: 'Seiten oder Minuten mit einem Buch',
+                levels: [
+                  { label: '10 Min.', color: '#5FA599', symbol: '◐' },
+                  { label: '30 Min.', color: '#264D47', symbol: '●' },
+                  { label: '60+ Min.', color: '#8C6D46', symbol: '★' },
+                ],
+              },
+              {
+                name: 'Bewegung',
+                description: 'Spaziergang, Dehnen oder Training',
+                levels: [
+                  { label: 'Kurz', color: '#5FA599', symbol: '○' },
+                  { label: 'Aktiv', color: '#3F5E78', symbol: '▲' },
+                  { label: 'Intensiv', color: '#264D47', symbol: '◆' },
+                ],
+              },
+              {
+                name: 'Fokuszeit',
+                description: 'Konzentriertes Arbeiten ohne Ablenkung',
+                levels: [
+                  { label: '1 Block', color: '#B87D3B', symbol: '◐' },
+                  { label: '2+ Blöcke', color: '#264D47', symbol: '■' },
+                ],
+              },
+            ];
 
-    const created = [];
-    for (const tpl of templates) {
-      const h = await createHabitWithLevels(userId, tpl);
-      created.push(h);
-    }
-    return created;
+      const created = [];
+      for (const tpl of templates) {
+        const h = await createHabitWithLevels(userId, tpl, tx);
+        created.push(h);
+      }
+      return created;
+    });
   } catch (error) {
     wrapDbError('createStarterHabitsForUser', error);
   }
@@ -1198,9 +1241,10 @@ export async function listCollectionsWithItems(userId: number) {
 export async function createCollection(
   userId: number,
   input: { title: string; description?: string | null; items?: string[] },
+  executor: Executor = db,
 ) {
   try {
-    return await db.transaction(async (tx) => {
+    return await executor.transaction(async (tx) => {
       const [created] = await tx
         .insert(collections)
         .values({
@@ -1355,31 +1399,34 @@ export async function deleteCollectionItem(userId: number, itemId: number) {
 
 export async function createStarterCollectionsForUser(userId: number, locale: Locale) {
   try {
-    const existing = await db
-      .select({ id: collections.id })
-      .from(collections)
-      .where(eq(collections.userId, userId))
-      .limit(1);
-    if (existing.length > 0) return [];
+    return await db.transaction(async (tx) => {
+      await lockForUser(tx, userId);
+      const existing = await tx
+        .select({ id: collections.id })
+        .from(collections)
+        .where(eq(collections.userId, userId))
+        .limit(1);
+      if (existing.length > 0) return [];
 
-    const templates =
-      locale === 'en'
-        ? [
-            { title: 'Reading', description: 'Books, essays, and articles to read' },
-            { title: 'To Buy', description: 'Household items, gifts, and tools' },
-            { title: 'Ideas', description: 'Project sparks and weekend plans' },
-          ]
-        : [
-            { title: 'Lesen', description: 'Bücher, Essays und Artikel' },
-            { title: 'Kaufen', description: 'Anschaffungen, Geschenke und Werkzeug' },
-            { title: 'Ideen', description: 'Projektideen und Pläne' },
-          ];
+      const templates =
+        locale === 'en'
+          ? [
+              { title: 'Reading', description: 'Books, essays, and articles to read' },
+              { title: 'To Buy', description: 'Household items, gifts, and tools' },
+              { title: 'Ideas', description: 'Project sparks and weekend plans' },
+            ]
+          : [
+              { title: 'Lesen', description: 'Bücher, Essays und Artikel' },
+              { title: 'Kaufen', description: 'Anschaffungen, Geschenke und Werkzeug' },
+              { title: 'Ideen', description: 'Projektideen und Pläne' },
+            ];
 
-    const created = [];
-    for (const tpl of templates) {
-      created.push(await createCollection(userId, tpl));
-    }
-    return created;
+      const created = [];
+      for (const tpl of templates) {
+        created.push(await createCollection(userId, tpl, tx));
+      }
+      return created;
+    });
   } catch (error) {
     wrapDbError('createStarterCollectionsForUser', error);
   }

@@ -27,7 +27,7 @@ interface BingoViewProps {
   cells: BingoCell[];
   loading: boolean;
   onChangeYear: (year: number) => void;
-  onSaveCell: (cell: BingoCell) => Promise<void>;
+  onSaveCell: (cell: BingoCell) => Promise<boolean>;
   /** Resolves to false when saving failed. */
   onSaveBulk: (year: number, cells: BingoCell[]) => Promise<boolean>;
   /** Puts ideas on empty squares; resolves to false when saving failed. */
@@ -164,7 +164,7 @@ export function BingoView({
     if (!editingCell) return;
     setSaving(true);
     try {
-      await onSaveCell({
+      const saved = await onSaveCell({
         ...editingCell,
         title: editingCell.title.trim(),
         note: editingCell.note?.trim() || null,
@@ -174,7 +174,7 @@ export function BingoView({
             ? editingCell.completedAt || formatDateISO(new Date())
             : null,
       });
-      setEditingCell(null);
+      if (saved) setEditingCell(null);
     } finally {
       setSaving(false);
     }

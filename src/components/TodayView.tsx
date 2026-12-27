@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@codecaros/joinery-react';
 import {
   ArrowRight,
@@ -23,6 +23,8 @@ import type {
 import { addDaysISO, formatDateISO, parseDateISO } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { BulletSymbol } from './BulletSymbol.tsx';
+import { DRAFT_RESTORED, readDraft, writeDraft } from '../lib/localData.ts';
+import type { FlushResult } from '../lib/outbox.ts';
 import { parseRapidLog } from '../lib/rapidLog.ts';
 import { useDotGrid } from '../hooks/useDotGrid.ts';
 import { ReflectionCard } from './ReflectionCard.tsx';
@@ -42,11 +44,12 @@ interface TodayViewProps {
     type: EntryType;
     content: string;
     priority: boolean;
+    status?: EntryStatus;
   }) => Promise<JournalEntry | null>;
   onUpdateEntry: (
     id: number,
     patch: { content?: string; status?: EntryStatus; priority?: boolean; entryDate?: string },
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   onMigrateEntryTomorrow: (entry: JournalEntry) => Promise<void>;
   onDeleteEntry: (id: number) => Promise<void>;
   onSetHabitLog: (
@@ -60,6 +63,7 @@ interface TodayViewProps {
   onOpenHabitsTab: () => void;
   onOpenSearch: () => void;
   onNotify: (msg: string) => void;
+  onSync: () => Promise<FlushResult>;
 }
 
 function isLightColor(hex: string): boolean {
@@ -90,12 +94,13 @@ export function TodayView({
   onOpenHabitsTab,
   onOpenSearch,
   onNotify,
+  onSync,
 }: TodayViewProps) {
   const t = getTranslations(locale);
   const todayISO = formatDateISO(new Date());
-  const [content, setContent] = useState('');
-  const [type, setType] = useState<EntryType>('task');
-  const [priority, setPriority] = useState(false);
+  const [content, setContent] = useState(() => readDraft(selectedDate)?.content ?? '');
+  const [type, setType] = useState<EntryType>(() => readDraft(selectedDate)?.type ?? 'task');
+  const [priority, setPriority] = useState(() => readDraft(selectedDate)?.priority ?? false);
   const [pendingSaves, setPendingSaves] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   // Saves run one after another, so entries keep the order they were typed in.
@@ -104,21 +109,37 @@ export function TodayView({
   const [editingText, setEditingText] = useState('');
 
   // Each day keeps its own unsent line, like each page of the journal. Turning
-  // to another day puts the current draft aside and brings back that day's.
-  type Draft = { content: string; type: EntryType; priority: boolean };
-  const drafts = useRef(new Map<string, Draft>());
+  // to another day, another section or reloading brings back that day's line.
   const [draftDate, setDraftDate] = useState(selectedDate);
-  const selectedDateRef = useRef(selectedDate);
-  selectedDateRef.current = selectedDate;
+  const selectedDateRef = useRef<string | null>(selectedDate);
   if (draftDate !== selectedDate) {
-    if (content) drafts.current.set(draftDate, { content, type, priority });
-    else drafts.current.delete(draftDate);
-    const next = drafts.current.get(selectedDate);
+    const next = readDraft(selectedDate);
     setContent(next?.content ?? '');
     setType(next?.type ?? 'task');
     setPriority(next?.priority ?? false);
     setDraftDate(selectedDate);
   }
+  useEffect(() => {
+    writeDraft(draftDate, { content, type, priority });
+  }, [draftDate, content, type, priority]);
+  useEffect(() => {
+    selectedDateRef.current = selectedDate;
+    return () => {
+      selectedDateRef.current = null; // no page open: failed text goes to the draft
+    };
+  }, [selectedDate]);
+
+  useEffect(() => {
+    const restore = () => {
+      const draft = readDraft(selectedDate);
+      if (!draft) return;
+      setContent(draft.content);
+      setType(draft.type);
+      setPriority(draft.priority);
+    };
+    window.addEventListener(DRAFT_RESTORED, restore);
+    return () => window.removeEventListener(DRAFT_RESTORED, restore);
+  }, [selectedDate]);
 
   const activeHabits = useMemo(() => habits.filter((h) => !h.archived), [habits]);
 
@@ -255,16 +276,17 @@ export function TodayView({
           type: parsed.type,
           content: parsed.content,
           priority: parsed.priority,
+          status: parsed.done ? 'done' : undefined,
         });
         if (!created) {
           // Give the text back to its own day instead of losing it.
           if (selectedDateRef.current === date) {
             setContent((current) => (current ? current : raw));
-          } else if (!drafts.current.get(date)?.content) {
-            drafts.current.set(date, { content: raw, type: parsed.type, priority: parsed.priority });
+          } else if (!readDraft(date)?.content) {
+            writeDraft(date, { content: raw, type: parsed.type, priority: parsed.priority });
+            // Left the section and came back: that view is a new one.
+            window.dispatchEvent(new Event(DRAFT_RESTORED));
           }
-        } else if (parsed.done) {
-          await onUpdateEntry(created.id, { status: 'done' });
         }
       } finally {
         setPendingSaves((n) => n - 1);
@@ -285,9 +307,8 @@ export function TodayView({
 
   const saveEdit = async (id: number) => {
     const trimmed = editingText.trim();
-    if (trimmed) {
-      await onUpdateEntry(id, { content: trimmed });
-    }
+    // Keep the line open with its text when saving failed.
+    if (trimmed && !(await onUpdateEntry(id, { content: trimmed }))) return;
     setEditingId(null);
     setEditingText('');
   };
@@ -677,7 +698,7 @@ export function TodayView({
             <span>{t.today.legendPriority}</span>
           </div>
 
-          <ReflectionCard date={selectedDate} locale={locale} />
+          <ReflectionCard date={selectedDate} locale={locale} onSync={onSync} />
         </section>
 
         {/* Right: Habit Quick-Tap (< 10 seconds!) (5 cols) */}

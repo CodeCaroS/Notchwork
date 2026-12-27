@@ -120,12 +120,15 @@ export const entries = pgTable(
     // Future-log entry: belongs to the month of entryDate (stored as the 1st), no day yet.
     monthOnly: boolean('month_only').notNull().default(false),
     content: text('content').notNull(),
+    // Made by the browser per entry, so sending the same entry twice saves it once.
+    clientId: text('client_id'),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
   (table) => [
     index('entries_user_date_idx').on(table.userId, table.entryDate),
+    uniqueIndex('entries_user_client_id_uq').on(table.userId, table.clientId),
   ],
 );
 

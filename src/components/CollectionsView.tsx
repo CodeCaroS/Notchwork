@@ -13,7 +13,7 @@ interface CollectionsViewProps {
   loading: boolean;
   onCreateCollection: (title: string, description: string | null, items?: string[]) => Promise<number | null>;
   onDeleteCollection: (id: number) => Promise<void>;
-  onAddItem: (collectionId: number, content: string) => Promise<void>;
+  onAddItem: (collectionId: number, content: string) => Promise<boolean>;
   onToggleItem: (itemId: number, done: boolean) => Promise<void>;
   onDeleteItem: (itemId: number) => Promise<void>;
   onSendItemToToday: (content: string) => Promise<void>;
@@ -61,7 +61,8 @@ export function CollectionsView({
     setBusy(true);
     try {
       const createdId = await onCreateCollection(title, listDesc.trim() || null);
-      if (createdId) setActiveId(createdId);
+      if (!createdId) return; // keep what was typed
+      setActiveId(createdId);
       setListTitle('');
       setListDesc('');
       setShowCreateModal(false);
@@ -77,8 +78,7 @@ export function CollectionsView({
     if (!text) return;
     setBusy(true);
     try {
-      await onAddItem(activeCollection.id, text);
-      setNewItemText('');
+      if (await onAddItem(activeCollection.id, text)) setNewItemText('');
     } finally {
       setBusy(false);
     }
