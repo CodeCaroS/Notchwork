@@ -1,7 +1,7 @@
 /**
  * Offline outbox: writes that could not reach the server wait here, in this
  * browser's localStorage, and are sent in order once the connection is back.
- * Only small JSON writes go in (new entries, habit taps), never credentials.
+ * Only small JSON writes go in (entries, habit taps, reflections), never credentials.
  */
 import { authFetch } from './api.ts';
 
@@ -16,10 +16,20 @@ export interface OutboxItem {
   queuedAt: string;
 }
 
+export interface FlushResult {
+  sent: OutboxItem[];
+  /** Refused by the server for good and dropped: tell the person. */
+  rejected: OutboxItem[];
+}
+
 const KEY = 'notchwork_outbox';
 const EVENT = 'notchwork:outbox';
 
+// Used when localStorage is full or blocked: this tab still sends what it has.
+let memory: OutboxItem[] | null = null;
+
 function read(): OutboxItem[] {
+  if (memory) return memory;
   try {
     const raw = window.localStorage.getItem(KEY);
     return raw ? (JSON.parse(raw) as OutboxItem[]) : [];
@@ -31,14 +41,29 @@ function read(): OutboxItem[] {
 function write(items: OutboxItem[]) {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(items));
+    memory = null;
   } catch {
-    // Storage full or blocked: the item stays only in memory of this tab.
+    memory = items;
   }
   window.dispatchEvent(new Event(EVENT));
 }
 
 export function outboxItems(): OutboxItem[] {
   return read();
+}
+
+let lastLocalId = 0;
+/** A negative id, unique in this tab, also for writes in the same millisecond. */
+export function newLocalId(): number {
+  lastLocalId = Math.min(lastLocalId - 1, -Date.now());
+  return lastLocalId;
+}
+
+/** Names an entry for good, so the server saves it once however often it is sent. */
+export function newClientId(): string {
+  // randomUUID exists on https and localhost only.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export function enqueue(item: Omit<OutboxItem, 'queuedAt'>) {
@@ -60,20 +85,26 @@ export function isNetworkError(error: unknown): boolean {
   return error instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine);
 }
 
-let flushing: Promise<number> | null = null;
+/** No answer to the write itself: signed out, timed out or too many requests. */
+const TRY_LATER = new Set([401, 403, 408, 429]);
+
+let flushing: Promise<FlushResult> | null = null;
 
 /**
- * Sends queued writes in order. Stops at the first network failure and keeps
- * the rest. A write the server rejects (4xx) is dropped so it cannot block
- * the queue. Returns how many were sent.
+ * Sends queued writes in order. Without a connection, a session or free
+ * requests it stops and keeps the rest. On server trouble it holds back later
+ * entries, so they keep their order, but still sends writes with a key: those
+ * do not depend on others. What the server refuses for good is dropped, so it
+ * cannot block the queue, and reported.
  */
-export function flushOutbox(): Promise<number> {
+export function flushOutbox(): Promise<FlushResult> {
   if (flushing) return flushing;
   flushing = (async () => {
-    let sent = 0;
+    const result: FlushResult = { sent: [], rejected: [] };
+    const failed = new Set<number>();
     try {
       for (;;) {
-        const [next] = read();
+        const next = read().find((item) => !failed.has(item.localId) && (item.key || failed.size === 0));
         if (!next) break;
         let res: Response;
         try {
@@ -81,14 +112,18 @@ export function flushOutbox(): Promise<number> {
         } catch {
           break; // still offline
         }
-        if (res.status >= 500) break; // server trouble: try again later
-        write(read().filter((item) => !(item.localId === next.localId && item.queuedAt === next.queuedAt)));
-        if (res.ok) sent++;
+        if (TRY_LATER.has(res.status)) break;
+        if (res.status >= 500) {
+          failed.add(next.localId);
+          continue;
+        }
+        write(read().filter((item) => item.localId !== next.localId));
+        (res.ok ? result.sent : result.rejected).push(next);
       }
     } finally {
       flushing = null;
     }
-    return sent;
+    return result;
   })();
   return flushing;
 }

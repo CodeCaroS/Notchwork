@@ -33,7 +33,7 @@ import {
   listCollectionsWithItems,
   listEntriesForDate,
   listEntriesForMonth,
-  listHabitsWithYearLogs,
+  listHabitsWithLogs,
   listOpenTasksBefore,
   migrateTasksBulk,
   saveBingoBoardBulk,
@@ -52,8 +52,13 @@ import type { EntryStatus, EntryType, Locale, ThemeMode } from './src/shared/typ
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MONTH_RE = /^\d{4}-\d{2}$/;
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+/** A day that exists: 2026-02-31 does not. */
+const dateSchema = z.iso.date();
+const isDate = (value: string) => dateSchema.safeParse(value).success;
+/** Database ids are 32-bit integers; anything bigger cannot exist. */
+const MAX_ID = 2_147_483_647;
+const idSchema = z.number().int().positive().max(MAX_ID);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 const preferencesSchema = z.object({
@@ -64,11 +69,13 @@ const preferencesSchema = z.object({
 });
 
 const createEntrySchema = z.object({
-  entryDate: z.string().regex(DATE_RE),
+  entryDate: dateSchema,
   type: z.enum(['task', 'event', 'note']),
   content: z.string().trim().min(1).max(2000),
+  status: z.enum(['open', 'done', 'migrated', 'scheduled', 'cancelled']).optional(),
   priority: z.boolean().optional(),
   monthOnly: z.boolean().optional(),
+  clientId: z.string().regex(/^[\w-]{8,64}$/).optional(),
 });
 
 const updateEntrySchema = z.object({
@@ -76,26 +83,26 @@ const updateEntrySchema = z.object({
   status: z.enum(['open', 'done', 'migrated', 'scheduled', 'cancelled']).optional(),
   type: z.enum(['task', 'event', 'note']).optional(),
   priority: z.boolean().optional(),
-  entryDate: z.string().regex(DATE_RE).optional(),
+  entryDate: dateSchema.optional(),
   monthOnly: z.boolean().optional(),
 });
 
 const reflectionSchema = z
   .object({
-    date: z.string().regex(DATE_RE),
+    date: dateSchema,
     morning: z.string().max(2000).optional(),
     evening: z.string().max(2000).optional(),
   })
   .refine((v) => v.morning !== undefined || v.evening !== undefined, { message: 'Nothing to save.' });
 
 const migrateBulkSchema = z.object({
-  taskIds: z.array(z.number().int().positive()).min(1).max(200),
-  targetDate: z.string().regex(DATE_RE),
+  taskIds: z.array(idSchema).min(1).max(200),
+  targetDate: dateSchema,
   as: z.enum(['migrated', 'scheduled']).optional(),
 });
 
 const habitLevelInputSchema = z.object({
-  id: z.number().int().positive().optional(),
+  id: idSchema.optional(),
   label: z.string().trim().min(1).max(40),
   color: z.string().regex(HEX_COLOR_RE),
   symbol: z.string().trim().min(1).max(4),
@@ -115,9 +122,9 @@ const updateHabitSchema = z.object({
 });
 
 const habitLogSchema = z.object({
-  habitId: z.number().int().positive(),
-  logDate: z.string().regex(DATE_RE),
-  levelId: z.number().int().positive().nullable(),
+  habitId: idSchema,
+  logDate: dateSchema,
+  levelId: idSchema.nullable(),
   note: z.string().trim().max(500).nullable().optional(),
 });
 
@@ -127,7 +134,7 @@ const bingoCellSchema = z.object({
   title: z.string().trim().max(120),
   note: z.string().trim().max(500).nullable().optional(),
   completed: z.boolean(),
-  completedAt: z.string().regex(DATE_RE).nullable().optional(),
+  completedAt: dateSchema.nullable().optional(),
   isFree: z.boolean().optional(),
 });
 
@@ -140,7 +147,7 @@ const bingoFillSchema = z.object({
   year: z.number().int().min(2000).max(2100),
   titles: z.array(z.string().trim().min(1).max(120)).min(1).max(25),
   freeCenter: z.boolean(),
-  today: z.string().regex(DATE_RE),
+  today: dateSchema,
 });
 
 const createCollectionSchema = z.object({
@@ -166,9 +173,15 @@ const updateCollectionItemSchema = z.object({
   done: z.boolean().optional(),
 });
 
+function hasNul(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes('\0');
+  if (typeof value === 'object' && value !== null) return Object.values(value).some(hasNul);
+  return false;
+}
+
 function parseIdParam(raw: string | string[]): number | null {
   const num = Number(raw);
-  if (!Number.isInteger(num) || num <= 0) return null;
+  if (!Number.isInteger(num) || num <= 0 || num > MAX_ID) return null;
   return num;
 }
 
@@ -417,6 +430,15 @@ async function createServer() {
 
   app.use(express.json({ limit: '256kb' }));
 
+  // Postgres cannot store NUL characters in text; refuse them before a query fails on them.
+  app.use('/api', (req, res, next) => {
+    if (hasNul(req.body) || hasNul(req.query)) {
+      res.status(400).json({ error: 'Unsupported character.' });
+      return;
+    }
+    next();
+  });
+
   // API answers are personal: browsers may keep them but must ask again before
   // reuse, and shared caches (proxies, CDNs) must not store them at all.
   app.use('/api', (_req, res, next) => {
@@ -494,7 +516,7 @@ async function createServer() {
       const monthParam = typeof req.query.month === 'string' ? req.query.month : '';
 
       if (dateParam) {
-        if (!DATE_RE.test(dateParam)) {
+        if (!isDate(dateParam)) {
           res.status(400).json({ error: 'Invalid date format.' });
           return;
         }
@@ -522,7 +544,7 @@ async function createServer() {
 
   app.get('/api/entries/open', requireAuth, async (req: AuthRequest, res) => {
     const beforeParam = typeof req.query.before === 'string' ? req.query.before : '';
-    if (!DATE_RE.test(beforeParam)) {
+    if (!isDate(beforeParam)) {
       res.status(400).json({ error: 'Invalid before date format.' });
       return;
     }
@@ -548,8 +570,10 @@ async function createServer() {
         entryDate: parsed.data.entryDate,
         type: parsed.data.type as EntryType,
         content: parsed.data.content,
+        status: parsed.data.status,
         priority: parsed.data.priority,
         monthOnly: parsed.data.monthOnly,
+        clientId: parsed.data.clientId,
       });
       res.status(201).json({ entry: created });
     } catch (error) {
@@ -633,12 +657,17 @@ async function createServer() {
 
   // Habits & Year Logs
   app.get('/api/habits', requireAuth, async (req: AuthRequest, res) => {
-    const yearRaw = typeof req.query.year === 'string' ? Number(req.query.year) : new Date().getFullYear();
-    const year = Number.isInteger(yearRaw) && yearRaw >= 2000 && yearRaw <= 2100 ? yearRaw : new Date().getFullYear();
+    const year = new Date().getFullYear();
+    const from = typeof req.query.from === 'string' ? req.query.from : `${year}-01-01`;
+    const to = typeof req.query.to === 'string' ? req.query.to : `${year}-12-31`;
+    if (!isDate(from) || !isDate(to)) {
+      res.status(400).json({ error: 'Invalid date format.' });
+      return;
+    }
     try {
       const user = await resolveUser(req);
-      const items = await listHabitsWithYearLogs(user.id, year);
-      res.json({ year, habits: items });
+      const items = await listHabitsWithLogs(user.id, from, to);
+      res.json({ habits: items });
     } catch (error) {
       console.error('GET /api/habits failed:', error);
       res.status(500).json({ error: 'Failed to load habits.' });
@@ -983,7 +1012,7 @@ async function createServer() {
   // Future preview (next 6 months entry counts)
   app.get('/api/reflections', requireAuth, async (req: AuthRequest, res) => {
     const date = typeof req.query.date === 'string' ? req.query.date : '';
-    if (!DATE_RE.test(date)) {
+    if (!isDate(date)) {
       res.status(400).json({ error: 'Invalid date.' });
       return;
     }
