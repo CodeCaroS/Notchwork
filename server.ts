@@ -28,6 +28,7 @@ import {
   saveReflection,
   getFutureMonthCounts,
   getOrCreateUser,
+  fillEmptyBingoCells,
   listBingoCellsForYear,
   listCollectionsWithItems,
   listEntriesForDate,
@@ -37,7 +38,6 @@ import {
   migrateTasksBulk,
   saveBingoBoardBulk,
   searchUserData,
-  seedStarterBingoCells,
   updateCollection,
   updateCollectionItem,
   updateEntry,
@@ -136,9 +136,18 @@ const bingoBulkSchema = z.object({
   cells: z.array(bingoCellSchema.omit({ year: true })).min(1).max(25),
 });
 
+const bingoFillSchema = z.object({
+  year: z.number().int().min(2000).max(2100),
+  titles: z.array(z.string().trim().min(1).max(120)).min(1).max(25),
+  freeCenter: z.boolean(),
+  today: z.string().regex(DATE_RE),
+});
+
 const createCollectionSchema = z.object({
   title: z.string().trim().min(1).max(80),
   description: z.string().trim().max(240).nullable().optional(),
+  // First items, saved together with the list or not at all.
+  items: z.array(z.string().trim().min(1).max(400)).max(50).optional(),
 });
 
 const updateCollectionSchema = z.object({
@@ -779,17 +788,24 @@ async function createServer() {
     }
   });
 
-  app.post('/api/bingo/starter', requireAuth, async (req: AuthRequest, res) => {
-    const yearRaw = Number(req.body?.year);
-    const year = Number.isInteger(yearRaw) && yearRaw >= 2000 && yearRaw <= 2100 ? yearRaw : new Date().getFullYear();
-    const localeRaw: Locale = req.body?.locale === 'en' ? 'en' : 'de';
+  // Adds ideas to empty squares only; 409 when they no longer all fit.
+  app.post('/api/bingo/fill', requireAuth, async (req: AuthRequest, res) => {
+    const parsed = bingoFillSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid bingo ideas payload.' });
+      return;
+    }
     try {
       const user = await resolveUser(req);
-      const cells = await seedStarterBingoCells(user.id, year, localeRaw);
-      res.status(201).json({ year, cells });
+      const cells = await fillEmptyBingoCells(user.id, parsed.data);
+      if (!cells) {
+        res.status(409).json({ error: 'Not enough empty squares.' });
+        return;
+      }
+      res.json({ year: parsed.data.year, cells });
     } catch (error) {
-      console.error('POST /api/bingo/starter failed:', error);
-      res.status(500).json({ error: 'Failed to load starter bingo board.' });
+      console.error('POST /api/bingo/fill failed:', error);
+      res.status(500).json({ error: 'Failed to save bingo ideas.' });
     }
   });
 

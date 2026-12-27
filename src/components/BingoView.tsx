@@ -1,11 +1,13 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Button, Checkbox, ConfirmDialog, TextField } from '@codecaros/joinery-react';
+import { IdeaPicker } from './IdeaPicker.tsx';
 import { Sheet } from './Sheet.tsx';
 import {
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Lightbulb,
   Pencil,
   Printer,
   Shuffle,
@@ -26,11 +28,16 @@ interface BingoViewProps {
   loading: boolean;
   onChangeYear: (year: number) => void;
   onSaveCell: (cell: BingoCell) => Promise<void>;
-  onSaveBulk: (year: number, cells: BingoCell[]) => Promise<void>;
-  onLoadStarters: (year: number) => Promise<void>;
+  /** Resolves to false when saving failed. */
+  onSaveBulk: (year: number, cells: BingoCell[]) => Promise<boolean>;
+  /** Puts ideas on empty squares; resolves to false when saving failed. */
+  onFill: (year: number, titles: string[], freeCenter: boolean) => Promise<boolean>;
   onClearYear: (year: number) => Promise<void>;
   onNotify: (msg: string) => void;
 }
+
+/** The middle square, where a bingo card has its free space. */
+const CENTER = 12;
 
 function normalizeBoard(year: number, existing: BingoCell[]): BingoCell[] {
   const byPos = new Map<number, BingoCell>();
@@ -61,7 +68,7 @@ export function BingoView({
   onChangeYear,
   onSaveCell,
   onSaveBulk,
-  onLoadStarters,
+  onFill,
   onClearYear,
   onNotify,
 }: BingoViewProps) {
@@ -70,6 +77,7 @@ export function BingoView({
   const [draftTitles, setDraftTitles] = useState<string[]>([]);
   const [editingCell, setEditingCell] = useState<BingoCell | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const board = useMemo(() => normalizeBoard(year, cells), [year, cells]);
@@ -79,6 +87,9 @@ export function BingoView({
     () => board.filter((c) => c.completed || c.isFree).length,
     [board],
   );
+
+  const emptyCells = useMemo(() => board.filter((c) => !c.title.trim() && !c.isFree), [board]);
+  const centerEmpty = emptyCells.some((c) => c.position === CENTER);
 
   const enterQuickEdit = () => {
     setDraftTitles(board.map((c) => c.title));
@@ -92,8 +103,8 @@ export function BingoView({
         ...c,
         title: (draftTitles[idx] ?? '').trim(),
       }));
-      await onSaveBulk(year, updated);
-      setQuickEdit(false);
+      // Keep the typed text on screen when saving failed.
+      if (await onSaveBulk(year, updated)) setQuickEdit(false);
     } finally {
       setSaving(false);
     }
@@ -262,14 +273,15 @@ export function BingoView({
       <div className="no-print flex flex-wrap items-center justify-between gap-3 text-xs">
         <span className="text-ink-muted">{t.bingo.clickHint}</span>
         <div className="flex flex-wrap items-center gap-2">
-          {!hasAnyTitle && !quickEdit && (
+          {emptyCells.length > 0 && !quickEdit && !loading && (
             <Button
               variant="secondary"
               size="small"
               disabled={saving}
-              onClick={() => void onLoadStarters(year)}
+              onClick={() => setPicking(true)}
             >
-              <span>{t.bingo.loadIdeas}</span>
+              <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.bingo.pickIdeas}</span>
             </Button>
           )}
           {hasAnyTitle && !quickEdit && (
@@ -321,14 +333,14 @@ export function BingoView({
 
       {/* 5×5 Bingo Board */}
       {loading ? (
-        <div className="grid grid-cols-5 gap-2 sm:gap-3">
+        <div className="grid grid-cols-5 gap-1 sm:gap-3">
           {Array.from({ length: 25 }).map((_, i) => (
-            <div key={i} className="aspect-square rounded-lg border border-hairline bg-surface animate-pulse" />
+            <div key={i} className="aspect-[2/3] sm:aspect-square rounded-lg border border-hairline bg-surface animate-pulse" />
           ))}
         </div>
       ) : (
-        <div className="rounded-xl border border-hairline bg-surface p-2.5 sm:p-4">
-          <div className="grid grid-cols-5 gap-2 sm:gap-3">
+        <div className="rounded-xl border border-hairline bg-surface p-1 sm:p-4">
+          <div className="grid grid-cols-5 gap-1 sm:gap-3">
             {board.map((cell, idx) => {
               const isDone = cell.completed || cell.isFree;
               const isWinning = winningPositions.has(cell.position);
@@ -337,7 +349,7 @@ export function BingoView({
                 return (
                   <div
                     key={cell.position}
-                    className="aspect-square rounded-lg border border-hairline bg-canvas p-1.5 sm:p-2.5 flex flex-col justify-between"
+                    className="aspect-[2/3] sm:aspect-square rounded-lg border border-hairline bg-canvas p-1.5 sm:p-2.5 flex flex-col justify-between"
                   >
                     <span className="font-mono text-[10px] text-ink-muted tabular-nums">
                       {cell.position + 1}
@@ -360,7 +372,7 @@ export function BingoView({
               return (
                 <div
                   key={cell.position}
-                  className={`group relative aspect-square rounded-lg border transition-all duration-150 ${
+                  className={`group relative aspect-[2/3] sm:aspect-square rounded-lg border transition-all duration-150 ${
                     isWinning
                       ? 'border-accent bg-accent text-accent-ink shadow-sm'
                       : isDone
@@ -372,7 +384,7 @@ export function BingoView({
                     type="button"
                     onClick={() => handleToggleCell(cell)}
                     aria-pressed={isDone}
-                    className="flex h-full w-full flex-col items-center justify-center p-1.5 sm:p-3 text-center focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent rounded-lg"
+                    className="flex h-full w-full flex-col items-center justify-center px-0.5 pt-4 pb-6 sm:p-3 text-center focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent rounded-lg"
                   >
                     {/* Quiet top-left index / joker */}
                     <span
@@ -398,7 +410,7 @@ export function BingoView({
                     )}
 
                     <span
-                      className={`text-[10px] sm:text-xs md:text-sm font-medium leading-tight break-words line-clamp-4 ${
+                      className={`max-w-full text-[10px] sm:text-xs md:text-sm font-medium leading-tight break-words hyphens-auto line-clamp-4 ${
                         !cell.title && !cell.isFree
                           ? 'text-ink-muted/60 italic font-normal'
                           : isDone && !isWinning
@@ -437,6 +449,22 @@ export function BingoView({
             })}
           </div>
         </div>
+      )}
+
+      {picking && (
+        <IdeaPicker
+          id="bingo-ideas"
+          locale={locale}
+          title={t.bingo.pickIdeas}
+          nudge={t.bingo.pickNudge}
+          max={emptyCells.length}
+          taken={board.map((c) => c.title)}
+          confirmLabel={t.bingo.pickConfirm}
+          fillLabel={t.bingo.pickFill}
+          option={centerEmpty ? { label: t.bingo.pickFree, initial: !hasAnyTitle } : undefined}
+          onClose={() => setPicking(false)}
+          onConfirm={(ideas, extra) => onFill(year, ideas, extra.option)}
+        />
       )}
 
       {/* Single cell edit modal */}

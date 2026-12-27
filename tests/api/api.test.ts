@@ -263,6 +263,48 @@ describe.skipIf(!run)('API', () => {
     expect(onDay).toEqual([expect.objectContaining({ content: 'Reifen wechseln', monthOnly: false })]);
   });
 
+  it('creates a list together with its first items, or not at all', async () => {
+    const user = await signIn('goals@example.com');
+    const items = ['Third idea', 'First idea', 'Second idea'];
+    const created = await api('/api/collections', user.cookie, { method: 'POST', body: JSON.stringify({ title: 'Goals', items }) });
+    expect(created.status).toBe(201);
+    const invalid = await api('/api/collections', user.cookie, { method: 'POST', body: JSON.stringify({ title: 'Broken', items: ['ok', ' '] }) });
+    expect(invalid.status).toBe(400);
+    const { collections } = (await (await api('/api/collections', user.cookie)).json()) as {
+      collections: { title: string; items: { content: string; done: boolean }[] }[];
+    };
+    expect(collections.map((c) => c.title)).toEqual(['Goals']);
+    expect(collections[0].items.map((i) => i.content)).toEqual(items);
+  });
+
+  it('puts bingo ideas on empty squares only and never overwrites a goal', async () => {
+    const user = await signIn('bingo@example.com');
+    type Cell = { position: number; title: string; note: string | null; completed: boolean; completedAt: string | null; isFree: boolean };
+    const fill = (titles: string[], freeCenter = false) =>
+      api('/api/bingo/fill', user.cookie, {
+        method: 'POST',
+        body: JSON.stringify({ year: 2027, titles, freeCenter, today: '2027-01-06' }),
+      });
+    const mine = { position: 0, title: 'Mine', note: 'keep', completed: true, completedAt: '2027-01-05', isFree: false };
+    await api('/api/bingo/bulk', user.cookie, {
+      method: 'PUT',
+      body: JSON.stringify({ year: 2027, cells: [mine, { position: 1, title: '', completed: false }] }),
+    });
+
+    const res = await fill(['A', 'B'], true);
+    expect(res.status).toBe(200);
+    const { cells } = (await res.json()) as { cells: Cell[] };
+    expect(cells.map((c) => [c.position, c.title])).toEqual([[0, 'Mine'], [1, 'A'], [2, 'B'], [12, '']]);
+    expect(cells[0]).toMatchObject(mine);
+    expect(cells[3]).toMatchObject({ isFree: true, completed: true, completedAt: '2027-01-06' });
+
+    // 21 squares are left: 22 ideas save nothing, a second free middle neither.
+    expect((await fill(Array.from({ length: 22 }, (_, i) => `Idea ${i}`))).status).toBe(409);
+    expect((await fill(['C'], true)).status).toBe(409);
+    const after = (await (await api('/api/bingo?year=2027', user.cookie)).json()) as { cells: Cell[] };
+    expect(after.cells).toHaveLength(4);
+  });
+
   it('validates entry input', async () => {
     const { cookie } = await signIn('val@example.com');
     const bad = [
