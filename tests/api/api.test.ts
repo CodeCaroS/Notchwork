@@ -125,6 +125,14 @@ describe.skipIf(!run)('API', () => {
     expect(own.status).toBe(201);
   });
 
+  it('answers unknown API routes with a JSON 404, also nested ones', async () => {
+    for (const path of ['/api/nope', '/api/nope/deeper/still']) {
+      const res = await api(path);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: 'API endpoint not found.' });
+    }
+  });
+
   it('rejects requests without a session', async () => {
     expect((await api('/api/me')).status).toBe(401);
     expect((await api('/api/entries?date=2026-12-21')).status).toBe(401);

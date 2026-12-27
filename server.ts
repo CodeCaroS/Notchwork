@@ -157,7 +157,7 @@ const updateCollectionItemSchema = z.object({
   done: z.boolean().optional(),
 });
 
-function parseIdParam(raw: string): number | null {
+function parseIdParam(raw: string | string[]): number | null {
   const num = Number(raw);
   if (!Number.isInteger(num) || num <= 0) return null;
   return num;
@@ -381,7 +381,7 @@ async function createServer() {
   );
 
   // Better Auth must see the raw request body, so it is mounted before express.json().
-  app.all('/api/auth/*', (req, _res, next) => {
+  app.all('/api/auth/{*path}', (req, _res, next) => {
     req.headers[CLIENT_IP_HEADER] = req.ip || req.socket.remoteAddress || '';
     next();
   }, toNodeHandler(auth));
@@ -1079,7 +1079,7 @@ async function createServer() {
   });
 
   // Catch unknown /api routes cleanly
-  app.all('/api/*', (_req, res) => {
+  app.all('/api/{*path}', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
@@ -1114,14 +1114,19 @@ async function createServer() {
         },
       }),
     );
-    app.get('*', (_req, res) => {
+    app.get('/{*path}', (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
   const port = Number(process.env.PORT || 3000);
-  app.listen(port, '0.0.0.0', () => {
+  app.listen(port, '0.0.0.0', (error) => {
+    // Express 5 hands a failed listen (port taken) to this callback.
+    if (error) {
+      console.error('Server failed to start:', error);
+      process.exit(1);
+    }
     console.log(`Notchwork server running on http://0.0.0.0:${port}`);
   });
 }
