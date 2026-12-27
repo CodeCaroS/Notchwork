@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, CornerDownLeft } from 'lucide-react';
-import type { FutureMonthSummary, JournalEntry, Locale } from '../shared/types.ts';
+import { useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { ArrowRight, ChevronLeft, ChevronRight, CornerDownLeft, Pencil, Trash2 } from 'lucide-react';
+import type { EntryStatus, FutureMonthSummary, JournalEntry, Locale } from '../shared/types.ts';
 import { formatDateISO, parseDateISO } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { useDotGrid } from '../hooks/useDotGrid.ts';
+import { BulletSymbol } from './BulletSymbol.tsx';
 
 interface MonthViewProps {
   locale: Locale;
@@ -18,6 +20,8 @@ interface MonthViewProps {
   onScheduleTask: (taskId: number, targetDate: string) => Promise<void>;
   onCancelTask: (taskId: number) => Promise<void>;
   onAddMonthTask: (monthKey: string, content: string) => Promise<boolean>;
+  onUpdateMonthTask: (taskId: number, patch: { content?: string; status?: EntryStatus }) => Promise<boolean>;
+  onDeleteMonthTask: (task: JournalEntry) => Promise<void>;
   onPlaceOnDay: (taskId: number, dateISO: string) => Promise<void>;
 }
 
@@ -40,6 +44,8 @@ export function MonthView({
   onScheduleTask,
   onCancelTask,
   onAddMonthTask,
+  onUpdateMonthTask,
+  onDeleteMonthTask,
   onPlaceOnDay,
 }: MonthViewProps) {
   const t = getTranslations(locale);
@@ -47,6 +53,19 @@ export function MonthView({
   const todayISO = formatDateISO(new Date());
   const [busyIds, setBusyIds] = useState<number[]>([]);
   const [newMonthTask, setNewMonthTask] = useState('');
+  const taskListRef = useRef<HTMLUListElement>(null);
+  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
+
+  const saveTask = async () => {
+    const text = editing?.text.trim();
+    if (!editing || !text) return;
+    if (await onUpdateMonthTask(editing.id, { content: text })) closeEditor(editing.id);
+  };
+  // Only this line's editor: another one may be open by the time a save is done.
+  const closeEditor = (id: number) => {
+    flushSync(() => setEditing((current) => (current?.id === id ? null : current)));
+    if (document.activeElement === document.body) document.getElementById(`month-edit-${id}`)?.focus();
+  };
   const dateLocale = locale === 'en' ? 'en-GB' : 'de-DE';
 
   const [yearNum, monthNum] = monthKey.split('-').map(Number);
@@ -82,7 +101,11 @@ export function MonthView({
     return cells;
   }, [yearNum, monthNum, monthKey]);
 
-  const monthTasks = monthEntries.filter((e) => e.monthOnly && e.status === 'open');
+  // Open ones first; done ones stay to look back on.
+  const monthTasks = [
+    ...monthEntries.filter((e) => e.monthOnly && e.status === 'open'),
+    ...monthEntries.filter((e) => e.monthOnly && e.status === 'done'),
+  ];
   const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
 
   const openMonthCount = monthEntries.filter(
@@ -145,7 +168,7 @@ export function MonthView({
             type="button"
             onClick={() => onChangeMonth(shiftMonth(monthKey, -1))}
             className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink hover:bg-surface-muted transition-colors"
-            aria-label="Previous month"
+            aria-label={t.month.previousMonth}
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -160,7 +183,7 @@ export function MonthView({
             type="button"
             onClick={() => onChangeMonth(shiftMonth(monthKey, 1))}
             className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-hairline bg-surface text-ink hover:bg-surface-muted transition-colors"
-            aria-label="Next month"
+            aria-label={t.month.nextMonth}
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -393,32 +416,98 @@ export function MonthView({
                 <CornerDownLeft className="h-4 w-4" aria-hidden="true" />
               </button>
             </form>
-            <ul className="list-none m-0 p-0 pb-3">
+            <ul
+              ref={taskListRef}
+              tabIndex={-1}
+              aria-label={t.month.monthTasksTitle}
+              className="list-none m-0 p-0 pb-3 outline-none"
+            >
               {monthTasks.map((task) => (
                 <li
                   key={task.id}
                   className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-hairline py-2"
                 >
-                  <span className="font-mono text-ink" aria-hidden="true">
-                    {task.priority ? '* •' : '•'}
-                  </span>
-                  <p className="m-0 min-w-0 flex-1 break-words text-sm text-ink">{task.content}</p>
-                  <label className="nw-choice cursor-pointer">
-                    <span className="font-mono" aria-hidden="true">
-                      &gt;
-                    </span>
-                    <span className="sr-only">
-                      {t.month.placeOnDay}: {task.content}
-                    </span>
-                    <input
-                      type="date"
-                      min={`${monthKey}-01`}
-                      max={`${monthKey}-${String(daysInMonth).padStart(2, '0')}`}
-                      value=""
-                      onChange={(e) => e.target.value && void onPlaceOnDay(task.id, e.target.value)}
-                      className="w-[8.5rem] bg-transparent text-sm text-ink focus-visible:outline-none"
-                    />
-                  </label>
+                  {editing?.id === task.id ? (
+                    <form
+                      className="flex w-full items-center gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void saveTask();
+                      }}
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        value={editing.text}
+                        maxLength={2000}
+                        aria-label={t.common.edit}
+                        onChange={(e) => setEditing({ id: task.id, text: e.target.value })}
+                        onKeyDown={(e) => e.key === 'Escape' && closeEditor(task.id)}
+                        className="min-h-[38px] min-w-0 flex-1 rounded-md border border-accent bg-canvas px-2.5 text-sm text-ink"
+                      />
+                      <button type="submit" className="nw-choice">
+                        {t.common.save}
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={task.type !== 'task'}
+                        title={t.today.cycleHint}
+                        onClick={() => void onUpdateMonthTask(task.id, { status: task.status === 'done' ? 'open' : 'done' })}
+                        className="inline-flex min-h-[36px] min-w-[32px] items-center justify-center rounded-md text-ink hover:bg-surface-muted"
+                      >
+                        {task.priority && '* '}
+                        <BulletSymbol locale={locale} type={task.type} status={task.status} />
+                      </button>
+                      <p
+                        className={`m-0 min-w-0 flex-1 basis-40 break-words text-sm ${task.status === 'done' ? 'text-ink-muted' : 'text-ink'}`}
+                      >
+                        {task.content}
+                      </p>
+                      <button
+                        type="button"
+                        id={`month-edit-${task.id}`}
+                        onClick={() => setEditing({ id: task.id, text: task.content })}
+                        aria-label={`${t.common.edit}: ${task.content}`}
+                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // The line and its buttons go away: keep the focus in the list.
+                          void onDeleteMonthTask(task).then(() => {
+                            if (document.activeElement === document.body) taskListRef.current?.focus();
+                          });
+                        }}
+                        aria-label={`${t.common.delete}: ${task.content}`}
+                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-danger"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      {task.status === 'open' && (
+                        <label className="nw-choice cursor-pointer max-sm:ml-10">
+                          <span className="font-mono" aria-hidden="true">
+                            &gt;
+                          </span>
+                          <span className="sr-only">
+                            {t.month.placeOnDay}: {task.content}
+                          </span>
+                          <input
+                            type="date"
+                            min={`${monthKey}-01`}
+                            max={`${monthKey}-${String(daysInMonth).padStart(2, '0')}`}
+                            value=""
+                            onChange={(e) => e.target.value && void onPlaceOnDay(task.id, e.target.value)}
+                            className="w-[8.5rem] bg-transparent text-sm text-ink focus-visible:outline-none"
+                          />
+                        </label>
+                      )}
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
@@ -469,7 +558,9 @@ export function MonthView({
                               ? `○ ${Number(item.entryDate.slice(8))}. `
                               : item.type === 'note'
                                 ? '– '
-                                : '• '}
+                                : item.status === 'done'
+                                  ? '× '
+                                  : '• '}
                           </span>
                           {item.content}
                         </li>

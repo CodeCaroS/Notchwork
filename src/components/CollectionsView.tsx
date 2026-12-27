@@ -218,6 +218,7 @@ export function CollectionsView({
                         type="button"
                         onClick={() => void onToggleItem(item.id, !item.done)}
                         aria-pressed={item.done}
+                        aria-label={item.content}
                         className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border transition-colors ${
                           item.done
                             ? 'border-accent bg-accent text-accent-ink'

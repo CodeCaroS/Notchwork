@@ -441,6 +441,22 @@ describe.skipIf(!run)('API', () => {
     expect(await md.text()).toContain('Zahnarzt');
   });
 
+  it('exports notes and future-log months, and searches for % as text', async () => {
+    const user = await signIn('export-notes@example.com');
+    const send = (path: string, method: string, body: object) => api(path, user.cookie, { method, body: JSON.stringify(body) });
+    await send('/api/entries', 'POST', { entryDate: '2027-03-01', type: 'task', content: 'Someday in March', monthOnly: true });
+    await send('/api/entries', 'POST', { entryDate: '2027-03-01', type: 'task', content: '100% done' });
+    await send('/api/bingo/cell', 'PUT', { year: 2027, position: 4, title: 'Sea', note: 'with Mia\n# soon', completed: false });
+    const markdown = await (await api('/api/export?format=markdown', user.cookie)).text();
+    expect(markdown).toContain('### 2027-03 (Monat)\n- [ ] Someday in March');
+    expect(markdown).toContain('- Sea: with Mia\n  # soon');
+    const find = async (q: string) =>
+      ((await (await api(`/api/search?q=${encodeURIComponent(q)}`, user.cookie)).json()) as { entries: { content: string }[] }).entries;
+    expect((await find('0% d')).map((e) => e.content)).toEqual(['100% done']);
+    expect(await find('S%y')).toEqual([]);
+    expect(await find('S_meday')).toEqual([]);
+  });
+
   it('deletes the account with all data and ends the session', async () => {
     const { id, cookie } = await signIn('gone@example.com');
     await api('/api/entries', cookie, {

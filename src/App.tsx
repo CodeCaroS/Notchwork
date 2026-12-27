@@ -213,17 +213,25 @@ function Journal({ userId, authReady, onForgetUser }: JournalProps) {
   // tabs further right come in from the right (joinery changeView).
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
-  const goToTab = useCallback((tab: ActiveTab) => {
+  // `then` runs as soon as the new section is on the page, before it has slid in.
+  const goToTab = useCallback((tab: ActiveTab, then?: () => void) => {
     const from = TABS.indexOf(activeTabRef.current);
     const to = TABS.indexOf(tab);
-    if (from === to) return;
-    void changeView(() => flushSync(() => setActiveTabState(tab)), {
+    if (from === to) {
+      then?.();
+      return;
+    }
+    const update = () => {
+      flushSync(() => setActiveTabState(tab));
+      then?.();
+    };
+    void changeView(update, {
       direction: to > from ? 'forward' : 'back',
     });
   }, []);
   const setActiveTab = useCallback(
-    (tab: ActiveTab) => {
-      goToTab(tab);
+    (tab: ActiveTab, then?: () => void) => {
+      goToTab(tab, then);
       if (window.location.hash !== `#${tab}`) {
         window.history.pushState(null, '', `#${tab}`);
       }
@@ -231,7 +239,11 @@ function Journal({ userId, authReady, onForgetUser }: JournalProps) {
     [goToTab],
   );
   useEffect(() => {
-    const onHash = () => goToTab(tabFromHash() ?? 'today');
+    const onHash = () => {
+      // Other targets, such as the skip link's #main, are places on this page.
+      const tab = window.location.hash === '' ? 'today' : tabFromHash();
+      if (tab) goToTab(tab);
+    };
     window.addEventListener('hashchange', onHash);
     window.addEventListener('popstate', onHash);
     return () => {
@@ -323,8 +335,7 @@ function Journal({ userId, authReady, onForgetUser }: JournalProps) {
         setShortcutsOpen(false);
         return;
       } else if (key === 'n' || key === '/') {
-        setActiveTab('today');
-        requestAnimationFrame(() => document.getElementById('nw-new-line')?.focus());
+        setActiveTab('today', () => document.getElementById('nw-new-line')?.focus());
       } else if (key === 't') {
         setActiveTab('today');
         setSelectedDate(formatDateISO(new Date()));
@@ -712,7 +723,8 @@ function Journal({ userId, authReady, onForgetUser }: JournalProps) {
     try {
       const res = await authFetch(`/api/entries/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Delete failed');
-      setDayEntries((prev) => prev.filter((e) => e.id !== id));
+      // At once, so the view can move the focus off the removed line.
+      flushSync(() => setDayEntries((prev) => prev.filter((e) => e.id !== id)));
       if (deleted) {
         showToast(t.today.deletedToast, {
           label: t.common.undo,
@@ -763,11 +775,15 @@ function Journal({ userId, authReady, onForgetUser }: JournalProps) {
     }
   };
 
-  const handleAddMonthTask = async (monthKey: string, content: string): Promise<boolean> => {
+  const handleAddMonthTask = async (
+    monthKey: string,
+    content: string,
+    restore?: Pick<JournalEntry, 'type' | 'status' | 'priority'>,
+  ): Promise<boolean> => {
     try {
       const res = await authFetch('/api/entries', {
         method: 'POST',
-        body: JSON.stringify({ entryDate: `${monthKey}-01`, type: 'task', content, monthOnly: true }),
+        body: JSON.stringify({ entryDate: `${monthKey}-01`, type: 'task', ...restore, content, monthOnly: true }),
       });
       if (!res.ok) throw new Error('Create failed');
       await loadMonthData(selectedMonth);
@@ -776,6 +792,34 @@ function Journal({ userId, authReady, onForgetUser }: JournalProps) {
       console.error(err);
       setBannerError(t.common.errorGeneric);
       return false;
+    }
+  };
+
+  const handleUpdateMonthTask = async (
+    taskId: number,
+    patch: { content?: string; status?: EntryStatus },
+  ): Promise<boolean> => {
+    const saved = await handleUpdateEntry(taskId, patch);
+    if (saved) await loadMonthData(selectedMonth);
+    return saved;
+  };
+
+  const handleDeleteMonthTask = async (task: JournalEntry) => {
+    try {
+      const res = await authFetch(`/api/entries/${task.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Delete failed');
+      flushSync(() => setMonthEntries((prev) => prev.filter((e) => e.id !== task.id)));
+      showToast(t.today.deletedToast, {
+        label: t.common.undo,
+        onClick: () => {
+          const { type, status, priority } = task;
+          void handleAddMonthTask(task.entryDate.slice(0, 7), task.content, { type, status, priority });
+        },
+      });
+      void loadMonthData(selectedMonth);
+    } catch (err) {
+      console.error(err);
+      setBannerError(t.common.errorGeneric);
     }
   };
 
@@ -1278,6 +1322,8 @@ function Journal({ userId, authReady, onForgetUser }: JournalProps) {
             onScheduleTask={handleScheduleTask}
             onCancelTask={handleCancelTask}
             onAddMonthTask={handleAddMonthTask}
+            onUpdateMonthTask={handleUpdateMonthTask}
+            onDeleteMonthTask={handleDeleteMonthTask}
             onPlaceOnDay={handlePlaceOnDay}
           />
         )}

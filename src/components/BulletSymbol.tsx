@@ -1,42 +1,44 @@
-import type { EntryStatus, EntryType } from '../shared/types.ts';
+import { getTranslations } from '../i18n/translations.ts';
+import type { EntryStatus, EntryType, Locale } from '../shared/types.ts';
 
 interface BulletSymbolProps {
+  locale: Locale;
   type: EntryType;
   status: EntryStatus;
   className?: string;
 }
 
-export function BulletSymbol({ type, status, className = '' }: BulletSymbolProps) {
+export function BulletSymbol({ locale, type, status, className = '' }: BulletSymbolProps) {
+  const t = getTranslations(locale).today;
   let glyph = '•';
-  let label = 'Task';
+  let label: string = t.statusOpen;
 
   if (type === 'event') {
     glyph = '○';
-    label = 'Event';
+    label = t.typeEvent;
   } else if (type === 'note') {
     glyph = '–';
-    label = 'Note';
+    label = t.typeNote;
   } else {
     switch (status) {
       case 'done':
         glyph = '×';
-        label = 'Done';
+        label = t.statusDone;
         break;
       case 'migrated':
         glyph = '>';
-        label = 'Migrated';
+        label = t.statusMigrated;
         break;
       case 'scheduled':
         glyph = '<';
-        label = 'Scheduled';
+        label = t.statusScheduled;
         break;
       case 'cancelled':
         glyph = '−';
-        label = 'Cancelled';
+        label = t.statusCancelled;
         break;
       default:
         glyph = '•';
-        label = 'Open task';
         break;
     }
   }
@@ -44,6 +46,7 @@ export function BulletSymbol({ type, status, className = '' }: BulletSymbolProps
   return (
     <span
       className={`font-mono font-semibold inline-flex items-center justify-center select-none ${className}`}
+      role="img"
       aria-label={label}
     >
       {glyph}
