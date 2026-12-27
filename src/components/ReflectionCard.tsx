@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Locale } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { authFetch } from '../lib/api.ts';
-import { enqueue, flushOutbox, newLocalId, outboxItems } from '../lib/outbox.ts';
+import { enqueue, newLocalId, outboxItems, RETRY_MS, type FlushResult } from '../lib/outbox.ts';
 import { useDotGrid } from '../hooks/useDotGrid.ts';
 
 type Part = 'morning' | 'evening';
@@ -10,6 +10,8 @@ type Part = 'morning' | 'evening';
 interface ReflectionCardProps {
   date: string; // YYYY-MM-DD
   locale: Locale;
+  /** Sends the outbox; the app handles what else was waiting in it. */
+  onSync: () => Promise<FlushResult>;
 }
 
 /**
@@ -30,7 +32,7 @@ function pendingText(date: string, part: Part): string | undefined {
   return item && (JSON.parse(item.body) as Partial<Record<Part, string>>)[part];
 }
 
-function ReflectionOfDay({ date, locale }: ReflectionCardProps) {
+function ReflectionOfDay({ date, locale, onSync }: ReflectionCardProps) {
   const t = getTranslations(locale).reflection;
   const [dotGrid] = useDotGrid();
   const [values, setValues] = useState<Record<Part, string>>({ morning: '', evening: '' });
@@ -64,9 +66,12 @@ function ReflectionOfDay({ date, locale }: ReflectionCardProps) {
       }
     };
     void load();
+    // The server may be back without the browser ever having been offline.
+    const timer = window.setInterval(load, RETRY_MS);
     window.addEventListener('online', load);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
       window.removeEventListener('online', load);
     };
   }, [date, loaded]);
@@ -85,7 +90,7 @@ function ReflectionOfDay({ date, locale }: ReflectionCardProps) {
       method: 'PUT',
       body: JSON.stringify({ date, [part]: text }),
     });
-    const { rejected } = await flushOutbox();
+    const { rejected } = await onSync();
     if (rejected.some((item) => item.localId === localId)) {
       handedOver.current = { ...handedOver.current, [part]: before };
       setState('error');

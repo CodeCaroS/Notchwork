@@ -88,6 +88,9 @@ export function readDraft(date: string): Draft | null {
   return readJson<Record<string, Draft>>(session, DRAFTS_KEY)?.[date] ?? null;
 }
 
+/** Fired when a failed save puts a line back while no view of that day may be watching. */
+export const DRAFT_RESTORED = 'notchwork:draft';
+
 export function writeDraft(date: string, draft: Draft | null) {
   const drafts = readJson<Record<string, Draft>>(session, DRAFTS_KEY) ?? {};
   if (draft?.content) drafts[date] = draft;

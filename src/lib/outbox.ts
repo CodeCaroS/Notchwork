@@ -22,6 +22,9 @@ export interface FlushResult {
   rejected: OutboxItem[];
 }
 
+/** How often unsent writes, an unchecked session and failed loads are tried again. */
+export const RETRY_MS = 30_000;
+
 const KEY = 'notchwork_outbox';
 const EVENT = 'notchwork:outbox';
 

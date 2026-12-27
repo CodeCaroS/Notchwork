@@ -23,7 +23,8 @@ import type {
 import { addDaysISO, formatDateISO, parseDateISO } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
 import { BulletSymbol } from './BulletSymbol.tsx';
-import { readDraft, writeDraft } from '../lib/localData.ts';
+import { DRAFT_RESTORED, readDraft, writeDraft } from '../lib/localData.ts';
+import type { FlushResult } from '../lib/outbox.ts';
 import { parseRapidLog } from '../lib/rapidLog.ts';
 import { useDotGrid } from '../hooks/useDotGrid.ts';
 import { ReflectionCard } from './ReflectionCard.tsx';
@@ -62,6 +63,7 @@ interface TodayViewProps {
   onOpenHabitsTab: () => void;
   onOpenSearch: () => void;
   onNotify: (msg: string) => void;
+  onSync: () => Promise<FlushResult>;
 }
 
 function isLightColor(hex: string): boolean {
@@ -92,6 +94,7 @@ export function TodayView({
   onOpenHabitsTab,
   onOpenSearch,
   onNotify,
+  onSync,
 }: TodayViewProps) {
   const t = getTranslations(locale);
   const todayISO = formatDateISO(new Date());
@@ -124,6 +127,18 @@ export function TodayView({
     return () => {
       selectedDateRef.current = null; // no page open: failed text goes to the draft
     };
+  }, [selectedDate]);
+
+  useEffect(() => {
+    const restore = () => {
+      const draft = readDraft(selectedDate);
+      if (!draft) return;
+      setContent(draft.content);
+      setType(draft.type);
+      setPriority(draft.priority);
+    };
+    window.addEventListener(DRAFT_RESTORED, restore);
+    return () => window.removeEventListener(DRAFT_RESTORED, restore);
   }, [selectedDate]);
 
   const activeHabits = useMemo(() => habits.filter((h) => !h.archived), [habits]);
@@ -269,6 +284,8 @@ export function TodayView({
             setContent((current) => (current ? current : raw));
           } else if (!readDraft(date)?.content) {
             writeDraft(date, { content: raw, type: parsed.type, priority: parsed.priority });
+            // Left the section and came back: that view is a new one.
+            window.dispatchEvent(new Event(DRAFT_RESTORED));
           }
         }
       } finally {
@@ -681,7 +698,7 @@ export function TodayView({
             <span>{t.today.legendPriority}</span>
           </div>
 
-          <ReflectionCard date={selectedDate} locale={locale} />
+          <ReflectionCard date={selectedDate} locale={locale} onSync={onSync} />
         </section>
 
         {/* Right: Habit Quick-Tap (< 10 seconds!) (5 cols) */}

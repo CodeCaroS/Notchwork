@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { changeView } from '@codecaros/joinery-core/behaviors/view.js';
 import { CalendarDays, CheckSquare, Grid3X3, LayoutGrid, ListTodo, Search, Settings } from 'lucide-react';
@@ -48,11 +48,9 @@ import {
   newLocalId,
   onOutboxChange,
   outboxItems,
+  RETRY_MS,
   type FlushResult,
 } from './lib/outbox.ts';
-
-/** How often unsent writes and an unchecked session are tried again. */
-const RETRY_MS = 30_000;
 
 /** Entries typed offline, shown in the day's log until the server has them. */
 function pendingEntriesFor(dateISO: string): JournalEntry[] {
@@ -142,6 +140,7 @@ function readStoredTheme(): ThemeMode {
   return 'light';
 }
 
+/** Finds out who is signed in and opens that person's journal. */
 export default function App() {
   const { data: session, error: sessionError, isPending: sessionPending, refetch: refetchSession } =
     authClient.useSession();
@@ -151,12 +150,59 @@ export default function App() {
   const [checkedOnce, setCheckedOnce] = useState(false);
   const sessionUnknown = !session && (Boolean(sessionError) || (sessionPending && checkedOnce));
   const signedOut = !session && !sessionUnknown && !sessionPending;
-  const userId = session?.user.id ?? (sessionUnknown ? (knownUser?.id ?? null) : null);
-  const authReady = !sessionPending || checkedOnce;
+  const confirmedUserId = session?.user.id ?? null;
+  // A journal opens only once this browser's data belongs to that person, so
+  // nothing another person left here is ever read into it.
+  const switching = confirmedUserId !== null && confirmedUserId !== knownUser?.id;
+  const userId = switching ? null : (confirmedUserId ?? (sessionUnknown ? (knownUser?.id ?? null) : null));
+  const authReady = !switching && (!sessionPending || checkedOnce);
   useEffect(() => {
     if (!sessionPending) setCheckedOnce(true);
   }, [sessionPending]);
 
+  useLayoutEffect(() => {
+    if (!confirmedUserId) return;
+    rememberUser(confirmedUserId);
+    setKnownUser({ id: confirmedUserId });
+  }, [confirmedUserId]);
+
+  useEffect(() => {
+    if (!signedOut) return;
+    void forgetReadableData();
+    setKnownUser(null);
+  }, [signedOut]);
+
+  // Ask again while it is unknown whether the session still holds.
+  useEffect(() => {
+    if (!sessionUnknown || sessionPending) return;
+    const check = () => void refetchSession();
+    const timer = window.setInterval(check, RETRY_MS);
+    window.addEventListener('online', check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', check);
+    };
+  }, [sessionUnknown, sessionPending, refetchSession]);
+
+  // The key gives every person a fresh journal: no state of one reaches the next.
+  return (
+    <Journal
+      key={userId ?? 'signed-out'}
+      userId={userId}
+      authReady={authReady}
+      onForgetUser={() => setKnownUser(null)}
+    />
+  );
+}
+
+interface JournalProps {
+  userId: string | null;
+  authReady: boolean;
+  /** Signed out or account deleted. */
+  onForgetUser: () => void;
+}
+
+function Journal({ userId, authReady, onForgetUser }: JournalProps) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [locale, setLocale] = useState<Locale>(readStoredLocale);
   const [theme, setTheme] = useState<ThemeMode>(readStoredTheme);
@@ -319,40 +365,6 @@ export default function App() {
     }
   }, [locale]);
 
-  const confirmedUserId = session?.user.id ?? null;
-  useEffect(() => {
-    if (!confirmedUserId) return;
-    rememberUser(confirmedUserId);
-    setKnownUser({ id: confirmedUserId });
-  }, [confirmedUserId]);
-
-  // Clear all journal state when the session ends
-  useEffect(() => {
-    if (!signedOut) return;
-    void forgetReadableData();
-    setKnownUser(null);
-    setProfile(null);
-    setDayEntries([]);
-    setMonthEntries([]);
-    setOpenBacklog([]);
-    setFutureMonths([]);
-    setHabits([]);
-    setBingoCells([]);
-    setCollections([]);
-  }, [signedOut]);
-
-  // Ask again while it is unknown whether the session still holds.
-  useEffect(() => {
-    if (!sessionUnknown || sessionPending) return;
-    const check = () => void refetchSession();
-    const timer = window.setInterval(check, RETRY_MS);
-    window.addEventListener('online', check);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('online', check);
-    };
-  }, [sessionUnknown, sessionPending, refetchSession]);
-
   // Send writes from the offline outbox when the connection comes back.
   const [outboxCount, setOutboxCount] = useState(() => outboxItems().length);
   useEffect(() => onOutboxChange(() => setOutboxCount(outboxItems().length)), []);
@@ -428,7 +440,10 @@ export default function App() {
   // Habits come with the logs of every year on screen: the year picker, the open
   // day and the last seven days can be in different ones. One more year before
   // them keeps a streak going across New Year.
-  const habitYears = [selectedYear, Number(selectedDate.slice(0, 4)), new Date().getFullYear()];
+  // While a year is typed, the date field reports 0002, 0020 and so on: skip those.
+  const habitYears = [selectedYear, Number(selectedDate.slice(0, 4)), new Date().getFullYear()].filter(
+    (year) => year >= 1900 && year <= 2200,
+  );
   const habitFrom = `${Math.min(...habitYears) - 1}-01-01`;
   const habitTo = `${Math.max(...habitYears)}-12-31`;
   const habitLoadSeq = useRef(0);
@@ -646,7 +661,8 @@ export default function App() {
         return pending;
       }
       console.error(err);
-      setBannerError(t.common.errorGeneric);
+      // With the text: its field may hold another line by now.
+      setBannerError(`${t.common.errorGeneric} ${payload.content}`);
       return null;
     }
   };
@@ -1091,7 +1107,7 @@ export default function App() {
     try {
       const { error } = await logOut();
       if (error) throw new Error('Sign-out failed');
-      setKnownUser(null);
+      onForgetUser();
       await forgetLocalData();
     } catch (err) {
       console.error(err);
@@ -1104,7 +1120,7 @@ export default function App() {
     try {
       const res = await authFetch('/api/account', { method: 'DELETE' });
       if (!res.ok) throw new Error('Account deletion failed');
-      setKnownUser(null);
+      onForgetUser();
       await forgetLocalData();
       // The server already removed the session; refresh the client state.
       await authClient.getSession({ query: { disableCookieCache: true } }).catch(() => undefined);
@@ -1210,6 +1226,7 @@ export default function App() {
             habits={habits}
             highContrastSymbols={highContrastSymbols}
             loading={loadingDay}
+            onSync={syncOutbox}
             onChangeDate={(nextDate) => {
               setSelectedDate(nextDate);
               const yr = Number(nextDate.slice(0, 4));
