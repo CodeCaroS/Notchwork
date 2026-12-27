@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ilike, inArray, lt, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, lt, lte, ne, or, sql, TransactionRollbackError } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   authUser,
@@ -1063,6 +1063,77 @@ export async function saveBingoBoardBulk(
   }
 }
 
+/**
+ * Puts ideas on the empty squares of a board, in order. What is empty is
+ * decided here and not by the browser, whose copy of the board may be old:
+ * a filled square is never overwritten. Returns null, and saves nothing,
+ * when the ideas do not all fit.
+ */
+export async function fillEmptyBingoCells(
+  userId: number,
+  input: { year: number; titles: string[]; freeCenter: boolean; today: string },
+) {
+  const CENTER = 12;
+  const { year, titles, freeCenter, today } = input;
+  try {
+    const saved = await db.transaction(async (tx) => {
+      const filled = await tx
+        .select({ position: bingoCells.position })
+        .from(bingoCells)
+        .where(
+          and(
+            eq(bingoCells.userId, userId),
+            eq(bingoCells.year, year),
+            or(ne(bingoCells.title, ''), eq(bingoCells.isFree, true)),
+          ),
+        );
+      const taken = new Set(filled.map((cell) => cell.position));
+      if (freeCenter && taken.has(CENTER)) return false;
+      const targets = Array.from({ length: 25 }, (_, position) => position).filter(
+        (position) => !taken.has(position) && !(freeCenter && position === CENTER),
+      );
+      if (titles.length > targets.length) return false;
+
+      const rows = titles.map((title, index) => ({
+        userId,
+        year,
+        position: targets[index],
+        title,
+        completed: false,
+        completedAt: null as string | null,
+        isFree: false,
+      }));
+      if (freeCenter) {
+        rows.push({ userId, year, position: CENTER, title: '', completed: true, completedAt: today, isFree: true });
+      }
+      const written = await tx
+        .insert(bingoCells)
+        .values(rows)
+        .onConflictDoUpdate({
+          target: [bingoCells.userId, bingoCells.year, bingoCells.position],
+          set: {
+            title: sql`excluded.title`,
+            completed: sql`excluded.completed`,
+            completedAt: sql`excluded.completed_at`,
+            isFree: sql`excluded.is_free`,
+            updatedAt: new Date(),
+          },
+          // A square filled by another device since the check above stays as it is.
+          setWhere: and(eq(bingoCells.title, ''), eq(bingoCells.isFree, false)),
+        })
+        .returning({ position: bingoCells.position });
+      if (written.length < rows.length) tx.rollback();
+      return true;
+    }).catch((error: unknown) => {
+      if (error instanceof TransactionRollbackError) return false;
+      throw error;
+    });
+    return saved ? await listBingoCellsForYear(userId, year) : null;
+  } catch (error) {
+    wrapDbError('fillEmptyBingoCells', error);
+  }
+}
+
 export async function clearBingoYear(userId: number, year: number) {
   try {
     await db
@@ -1071,90 +1142,6 @@ export async function clearBingoYear(userId: number, year: number) {
     return true;
   } catch (error) {
     wrapDbError('clearBingoYear', error);
-  }
-}
-
-export async function seedStarterBingoCells(userId: number, year: number, locale: Locale) {
-  try {
-    const existing = await db
-      .select({ id: bingoCells.id })
-      .from(bingoCells)
-      .where(and(eq(bingoCells.userId, userId), eq(bingoCells.year, year)))
-      .limit(1);
-    if (existing.length > 0) {
-      return listBingoCellsForYear(userId, year);
-    }
-
-    const ideas =
-      locale === 'en'
-        ? [
-            'Read 12 books',
-            'Learn a new recipe',
-            'Weekend trip out of town',
-            'Digital detox day',
-            'Go stargazing',
-            'Declutter one room',
-            'Visit a museum',
-            'Try a new sport',
-            'Write a letter by hand',
-            'Cook dinner for friends',
-            'Watch a sunrise',
-            'Walk 15 km in a day',
-            'FREE SPACE',
-            'Finish a creative project',
-            'No spend week',
-            'Plant herbs or flowers',
-            'Take a train somewhere new',
-            'Listen to 5 full albums',
-            'Fix something broken',
-            'Donate unused clothes',
-            'Try a local café',
-            'Swim outdoors',
-            'Learn 50 words of a language',
-            'Backup all photos',
-            'Keep journal 30 days in a row',
-          ]
-        : [
-            '12 Bücher lesen',
-            'Neues Rezept meistern',
-            'Wochenendausflug',
-            'Tag ohne Bildschirm',
-            'Sterne beobachten',
-            'Einen Raum ausmisten',
-            'Museum besuchen',
-            'Neue Sportart testen',
-            'Einen Brief von Hand schreiben',
-            'Für Freunde kochen',
-            'Sonnenaufgang sehen',
-            '15 km an einem Tag gehen',
-            'JOKER',
-            'Kreativprojekt abschließen',
-            'Woche ohne Impulskäufe',
-            'Kräuter oder Blumen pflanzen',
-            'Zugfahrt an einen neuen Ort',
-            '5 Alben am Stück hören',
-            'Etwas selbst reparieren',
-            'Kleidung spenden',
-            'Neues Café entdecken',
-            'Draußen schwimmen',
-            '50 neue Vokabeln lernen',
-            'Alle Fotos sichern',
-            '30 Tage am Stück journaln',
-          ];
-
-    return saveBingoBoardBulk(
-      userId,
-      year,
-      ideas.map((title, idx) => ({
-        position: idx,
-        title,
-        completed: idx === 12,
-        isFree: idx === 12,
-        completedAt: idx === 12 ? `${year}-01-01` : null,
-      })),
-    );
-  } catch (error) {
-    wrapDbError('seedStarterBingoCells', error);
   }
 }
 
@@ -1210,24 +1197,40 @@ export async function listCollectionsWithItems(userId: number) {
 
 export async function createCollection(
   userId: number,
-  input: { title: string; description?: string | null },
+  input: { title: string; description?: string | null; items?: string[] },
 ) {
   try {
-    const [created] = await db
-      .insert(collections)
-      .values({
-        userId,
-        title: input.title,
-        description: input.description ?? null,
-      })
-      .returning({
-        id: collections.id,
-        title: collections.title,
-        description: collections.description,
-        sortOrder: collections.sortOrder,
-        createdAt: collections.createdAt,
-      });
-    return { ...created, items: [] };
+    return await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(collections)
+        .values({
+          userId,
+          title: input.title,
+          description: input.description ?? null,
+        })
+        .returning({
+          id: collections.id,
+          title: collections.title,
+          description: collections.description,
+          sortOrder: collections.sortOrder,
+          createdAt: collections.createdAt,
+        });
+      if (!input.items?.length) return { ...created, items: [] };
+
+      const items = await tx
+        .insert(collectionItems)
+        .values(input.items.map((content) => ({ userId, collectionId: created.id, content })))
+        .returning({
+          id: collectionItems.id,
+          collectionId: collectionItems.collectionId,
+          content: collectionItems.content,
+          note: collectionItems.note,
+          done: collectionItems.done,
+          sortOrder: collectionItems.sortOrder,
+          createdAt: collectionItems.createdAt,
+        });
+      return { ...created, items };
+    });
   } catch (error) {
     wrapDbError('createCollection', error);
   }

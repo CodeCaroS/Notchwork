@@ -1,15 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, ConfirmDialog, TextField } from '@codecaros/joinery-react';
-import { ArrowRight, Check, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Check, Lightbulb, Plus, Trash2 } from 'lucide-react';
+import { IdeaPicker } from './IdeaPicker.tsx';
 import { Sheet } from './Sheet.tsx';
 import type { CollectionWithItems, Locale } from '../shared/types.ts';
 import { getTranslations } from '../i18n/translations.ts';
+import { goalYear } from '../shared/ideas.ts';
 
 interface CollectionsViewProps {
   locale: Locale;
   collections: CollectionWithItems[];
   loading: boolean;
-  onCreateCollection: (title: string, description: string | null) => Promise<number | null>;
+  onCreateCollection: (title: string, description: string | null, items?: string[]) => Promise<number | null>;
   onDeleteCollection: (id: number) => Promise<void>;
   onAddItem: (collectionId: number, content: string) => Promise<void>;
   onToggleItem: (itemId: number, done: boolean) => Promise<void>;
@@ -34,6 +36,7 @@ export function CollectionsView({
   const [activeId, setActiveId] = useState<number | null>(null);
   const [newItemText, setNewItemText] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [pickingGoals, setPickingGoals] = useState(false);
   const [listTitle, setListTitle] = useState('');
   const [listDesc, setListDesc] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
@@ -93,14 +96,16 @@ export function CollectionsView({
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          className="shrink-0 self-start"
-          onClick={() => setShowCreateModal(true)}
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>{t.collections.newList}</span>
-        </Button>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
+          <Button variant="primary" onClick={() => setShowCreateModal(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>{t.collections.newList}</span>
+          </Button>
+          <Button variant="secondary" onClick={() => setPickingGoals(true)}>
+            <Lightbulb className="h-4 w-4" aria-hidden="true" />
+            <span>{t.collections.newGoals}</span>
+          </Button>
+        </div>
       </div>
 
       {loading ? (
@@ -258,6 +263,28 @@ export function CollectionsView({
             </section>
           )}
         </div>
+      )}
+
+      {pickingGoals && (
+        <IdeaPicker
+          id="goal-ideas"
+          locale={locale}
+          title={t.collections.newGoals}
+          nudge={t.collections.goalsNudge}
+          max={12}
+          confirmLabel={t.collections.goalsConfirm}
+          listName={{
+            label: t.collections.listTitleLabel,
+            initial: t.collections.goalsName.replace('{year}', String(goalYear(new Date()))),
+          }}
+          onClose={() => setPickingGoals(false)}
+          onConfirm={async (goals, { listName }) => {
+            const createdId = await onCreateCollection(listName, null, goals);
+            if (createdId === null) return false;
+            setActiveId(createdId);
+            return true;
+          }}
+        />
       )}
 
       {/* New Collection modal */}

@@ -830,7 +830,7 @@ export default function App() {
     }
   };
 
-  const handleSaveBingoBulk = async (year: number, nextCells: BingoCell[]) => {
+  const handleSaveBingoBulk = async (year: number, nextCells: BingoCell[]): Promise<boolean> => {
     try {
       const res = await authFetch('/api/bingo/bulk', {
         method: 'PUT',
@@ -850,25 +850,30 @@ export default function App() {
       const data = (await res.json()) as { cells: BingoCell[] };
       setBingoCells(data.cells);
       showToast(t.common.saved);
+      return true;
     } catch (err) {
       console.error(err);
       setBannerError(t.common.errorGeneric);
+      return false;
     }
   };
 
-  const handleLoadStarterBingo = async (year: number) => {
+  const handleFillBingo = async (year: number, titles: string[], freeCenter: boolean): Promise<boolean> => {
     try {
-      const res = await authFetch('/api/bingo/starter', {
+      const res = await authFetch('/api/bingo/fill', {
         method: 'POST',
-        body: JSON.stringify({ year, locale }),
+        body: JSON.stringify({ year, titles, freeCenter, today: formatDateISO(new Date()) }),
       });
-      if (!res.ok) throw new Error('Starter bingo failed');
+      // Another device filled squares meanwhile: show them, so the picker offers what is left.
+      if (res.status === 409) await loadBingo(year);
+      if (!res.ok) return false;
       const data = (await res.json()) as { cells: BingoCell[] };
       setBingoCells(data.cells);
       showToast(t.common.saved);
+      return true;
     } catch (err) {
       console.error(err);
-      setBannerError(t.common.errorGeneric);
+      return false;
     }
   };
 
@@ -884,11 +889,11 @@ export default function App() {
   };
 
   // Collection mutations
-  const handleCreateCollection = async (title: string, description: string | null) => {
+  const handleCreateCollection = async (title: string, description: string | null, items: string[] = []) => {
     try {
       const res = await authFetch('/api/collections', {
         method: 'POST',
-        body: JSON.stringify({ title, description }),
+        body: JSON.stringify({ title, description, items }),
       });
       if (!res.ok) throw new Error('Create collection failed');
       const data = (await res.json()) as { collection: CollectionWithItems };
@@ -1182,7 +1187,7 @@ export default function App() {
             onChangeYear={setSelectedYear}
             onSaveCell={handleSaveBingoCell}
             onSaveBulk={handleSaveBingoBulk}
-            onLoadStarters={handleLoadStarterBingo}
+            onFill={handleFillBingo}
             onClearYear={handleClearBingoYear}
             onNotify={(msg) => showToast(msg)}
           />
