@@ -8,6 +8,7 @@ import {
   type HabitWithDetails,
   type Locale,
 } from '../shared/types.ts';
+import { authFetch } from '../lib/api.ts';
 import { getTranslations } from '../i18n/translations.ts';
 
 interface EditableLevel {
@@ -70,6 +71,7 @@ export function HabitEditorModal({
   );
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [removing, setRemoving] = useState<{ idx: number; label: string; days: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const handleAddLevel = () => {
@@ -79,8 +81,29 @@ export function HabitEditorModal({
     setLevels((prev) => [...prev, { label: '', color: nextColor, symbol: nextSymbol }]);
   };
 
-  const handleRemoveLevel = (idx: number) => {
+  // Removing a level clears it from every day logged with it: count them first.
+  const handleRemoveLevel = async (idx: number) => {
     if (levels.length <= 1) return;
+    const level = levels[idx];
+    if (!level.id || !initial) return dropLevel(idx);
+    setSaving(true);
+    try {
+      const res = await authFetch('/api/habits?from=2000-01-01&to=2100-12-31');
+      if (!res.ok) throw new Error('Count failed');
+      const { habits } = (await res.json()) as { habits: HabitWithDetails[] };
+      const logs = habits.find((habit) => habit.id === initial.id)?.logs ?? [];
+      const days = logs.filter((log) => log.levelId === level.id).length;
+      if (days === 0) dropLevel(idx);
+      else setRemoving({ idx, label: level.label, days });
+    } catch {
+      setError(t.common.errorGeneric);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const dropLevel = (idx: number) => {
+    setRemoving(null);
     setLevels((prev) => prev.filter((_, i) => i !== idx));
   };
 
@@ -92,11 +115,9 @@ export function HabitEditorModal({
     e.preventDefault();
     setError(null);
     const trimmedName = name.trim();
-    const cleanedLevels = levels
-      .map((l) => ({ ...l, label: l.label.trim() }))
-      .filter((l) => l.label.length > 0);
-    if (!trimmedName || cleanedLevels.length === 0) {
-      setError(t.common.errorGeneric);
+    const cleanedLevels = levels.map((l) => ({ ...l, label: l.label.trim() }));
+    if (!trimmedName || cleanedLevels.some((l) => l.label === '')) {
+      setError(trimmedName ? t.habits.formLevelBlank : t.common.errorGeneric);
       return;
     }
     setSaving(true);
@@ -139,7 +160,7 @@ export function HabitEditorModal({
         <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col">
           <div className="space-y-5">
             {error && (
-              <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+              <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
                 {error}
               </p>
             )}
@@ -201,12 +222,14 @@ export function HabitEditorModal({
                         value={lvl.label}
                         onChange={(e) => handleUpdateLevel(idx, { label: e.target.value })}
                         placeholder={t.habits.formLevelPlaceholder}
-                        className="flex-1 min-h-[40px] rounded-lg border border-hairline bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                        aria-label={`${t.habits.formLevels} ${idx + 1}`}
+                        className="min-w-0 flex-1 min-h-[40px] rounded-lg border border-hairline bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
                       />
                       {levels.length > 1 && (
                         <button
                           type="button"
-                          onClick={() => handleRemoveLevel(idx)}
+                          disabled={saving}
+                          onClick={() => void handleRemoveLevel(idx)}
                           className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-danger transition-colors"
                           aria-label={t.common.delete}
                         >
@@ -214,6 +237,25 @@ export function HabitEditorModal({
                         </button>
                       )}
                     </div>
+
+                    {removing?.idx === idx && (
+                      <div role="alert" className="space-y-2 rounded-lg border border-danger/40 bg-danger/10 p-3">
+                        <p className="m-0 text-sm font-semibold text-danger">
+                          {t.habits.removeLevelTitle.replace('{label}', () => removing.label)}
+                        </p>
+                        <p className="m-0 text-xs text-ink-muted">
+                          {t.habits.removeLevelBody.replace('{n}', String(removing.days))}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <Button variant="danger" size="small" onClick={() => dropLevel(idx)}>
+                            {t.habits.removeLevelConfirm}
+                          </Button>
+                          <Button variant="secondary" size="small" onClick={() => setRemoving(null)}>
+                            {t.common.cancel}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1">

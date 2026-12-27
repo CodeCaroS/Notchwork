@@ -1438,7 +1438,8 @@ export async function createStarterCollectionsForUser(userId: number, locale: Lo
 
 export async function searchUserData(userId: number, query: string) {
   try {
-    const pattern = `%${query}%`;
+    // % and _ are wildcards in LIKE; here they are text like any other.
+    const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
 
     const matchedEntries = await db
       .select({

@@ -355,6 +355,7 @@ export function BingoView({
                       {cell.position + 1}
                     </span>
                     <textarea
+                      aria-label={`${t.bingo.fieldTitle} ${cell.position + 1}`}
                       value={draftTitles[idx] ?? ''}
                       onChange={(e) => {
                         const next = [...draftTitles];

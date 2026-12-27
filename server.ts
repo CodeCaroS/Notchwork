@@ -185,6 +185,11 @@ function parseIdParam(raw: string | string[]): number | null {
   return num;
 }
 
+/** Further lines of a note stay part of its list item. */
+function indented(note: string): string {
+  return note.replace(/\n/g, '\n  ');
+}
+
 function formatEntryBulletMarkdown(type: string, status: string, priority: boolean): string {
   const star = priority ? '★ ' : '';
   if (type === 'event') return `- ○ ${star}`;
@@ -229,7 +234,7 @@ function buildMarkdownExport(
     const levelMap = new Map(data.levels.map((l) => [l.id, l]));
     for (const h of data.habits) {
       const hLevels = data.levels.filter((l) => l.habitId === h.id);
-      const hLogs = data.logs.filter((l) => l.habitId === h.id && l.levelId !== null);
+      const hLogs = data.logs.filter((l) => l.habitId === h.id && (l.levelId !== null || l.note));
       lines.push(`### ${h.name}${h.archived ? (locale === 'en' ? ' (archived)' : ' (archiviert)') : ''}`);
       if (h.description) lines.push(h.description);
       lines.push('');
@@ -238,13 +243,13 @@ function buildMarkdownExport(
           hLevels.map((l) => `${l.symbol} ${l.label}`).join(' · '),
       );
       lines.push(
-        (locale === 'en' ? 'Logged days: ' : 'Erfasste Tage: ') + String(hLogs.length),
+        (locale === 'en' ? 'Logged days: ' : 'Erfasste Tage: ') + String(hLogs.filter((l) => l.levelId !== null).length),
       );
       if (hLogs.length > 0) {
         lines.push('');
         for (const log of hLogs) {
           const lvl = log.levelId ? levelMap.get(log.levelId) : null;
-          const notePart = log.note ? ` — ${log.note}` : '';
+          const notePart = log.note ? ` — ${indented(log.note)}` : '';
           lines.push(`- \`${log.logDate}\` ${lvl ? `${lvl.symbol} ${lvl.label}` : '·'}${notePart}`);
         }
       }
@@ -275,6 +280,8 @@ function buildMarkdownExport(
         }
         lines.push(`| ${cols.join(' | ')} |`);
       }
+      const noted = [...byPos.values()].filter((cell) => cell.note);
+      if (noted.length > 0) lines.push('', ...noted.map((cell) => `- ${cell.title || cell.position + 1}: ${indented(cell.note ?? '')}`));
       lines.push('');
     }
   }
@@ -288,7 +295,7 @@ function buildMarkdownExport(
       if (coll.description) lines.push(coll.description);
       const cItems = data.collectionItems.filter((i) => i.collectionId === coll.id);
       for (const item of cItems) {
-        lines.push(`- [${item.done ? 'x' : ' '}] ${item.content}`);
+        lines.push(`- [${item.done ? 'x' : ' '}] ${item.content}${item.note ? ` — ${indented(item.note)}` : ''}`);
       }
       lines.push('');
     }
@@ -303,9 +310,13 @@ function buildMarkdownExport(
   } else {
     const byDate = new Map<string, typeof data.entries>();
     for (const e of data.entries) {
-      const list = byDate.get(e.entryDate) ?? [];
+      // Future-log entries belong to their month, not to its 1st.
+      const heading = e.monthOnly
+        ? `${e.entryDate.slice(0, 7)} (${locale === 'en' ? 'month' : 'Monat'})`
+        : e.entryDate;
+      const list = byDate.get(heading) ?? [];
       list.push(e);
-      byDate.set(e.entryDate, list);
+      byDate.set(heading, list);
     }
     for (const [date, items] of byDate.entries()) {
       lines.push(`### ${date}`);

@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Copy,
   CornerDownLeft,
+  MoreHorizontal,
   Pencil,
   Search,
   Star,
@@ -103,6 +104,7 @@ export function TodayView({
   const [priority, setPriority] = useState(() => readDraft(selectedDate)?.priority ?? false);
   const [pendingSaves, setPendingSaves] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   // Saves run one after another, so entries keep the order they were typed in.
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -488,7 +490,7 @@ export function TodayView({
                 <div className="h-6 w-1/2 rounded bg-surface-muted animate-pulse" />
               </div>
             ) : (
-              <ul className="list-none m-0 p-0" aria-label={t.today.logLabel}>
+              <ul ref={listRef} tabIndex={-1} className="list-none m-0 p-0 outline-none" aria-label={t.today.logLabel}>
                 {entries.map((entry) => {
                   const isDone = entry.type === 'task' && entry.status === 'done';
                   const isMigrated =
@@ -518,7 +520,7 @@ export function TodayView({
                           entry.type === 'task' ? 'hover:bg-surface-muted cursor-pointer' : 'cursor-default'
                         } ${isMigrated || isCancelled ? 'text-ink-muted' : 'text-ink'}`}
                       >
-                        <BulletSymbol type={entry.type} status={entry.status} />
+                        <BulletSymbol locale={locale} type={entry.type} status={entry.status} />
                       </button>
 
                       <div className="min-w-0 flex-1">
@@ -579,6 +581,18 @@ export function TodayView({
                       </div>
 
                       {!isEditing && !isPending && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveLineId((id) => (id === entry.id ? null : entry.id))}
+                          aria-expanded={activeLineId === entry.id}
+                          aria-label={`${t.today.lineTools}: ${entry.content}`}
+                          className="inline-flex min-h-[36px] min-w-[32px] shrink-0 items-center justify-center self-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink sm:hidden"
+                        >
+                          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
+
+                      {!isEditing && !isPending && (
                         <div
                           className={`items-center gap-0.5 shrink-0 self-center sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity ${
                             activeLineId === entry.id ? 'flex' : 'hidden'
@@ -616,7 +630,12 @@ export function TodayView({
                           </button>
                           <button
                             type="button"
-                            onClick={() => void onDeleteEntry(entry.id)}
+                            onClick={() => {
+                              // The line and its buttons go away: keep the focus in the list.
+                              void onDeleteEntry(entry.id).then(() => {
+                                if (document.activeElement === document.body) listRef.current?.focus();
+                              });
+                            }}
                             aria-label={t.common.delete}
                             className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-danger transition-colors"
                           >
@@ -651,7 +670,7 @@ export function TodayView({
                 title={t.today.typeCycleHint}
                 className="nw-bullet hover:bg-surface-muted text-ink"
               >
-                <BulletSymbol type={effectiveType} status="open" />
+                <BulletSymbol locale={locale} type={effectiveType} status="open" />
               </button>
               <input
                 id="nw-new-line"
