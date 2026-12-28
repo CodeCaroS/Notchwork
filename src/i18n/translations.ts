@@ -44,7 +44,7 @@ export const translations = {
       copyMarkdown: 'Als Markdown kopieren',
     },
     auth: {
-      headline: 'Dein ruhiges Bullet Journal im Netz.',
+      headline: 'Dein ruhiges Bullet Journal.',
       subheadline:
         'Aufgaben, Termine, Notizen und Gewohnheiten mit Jahresraster — in unter zehn Sekunden erfasst, barrierefrei mit Symbolen und jederzeit als Markdown oder JSON exportierbar.',
       googleCta: 'Mit Google anmelden',
@@ -55,8 +55,8 @@ export const translations = {
       providersNote:
         'Wir speichern nur Name und E-Mail-Adresse von Google. Kein Passwort, keine Werbung.',
       imageAlt: 'Aufgeschlagenes Punktraster-Notizbuch neben einem Walnuss-Holzverbindungsklotz und einem mattschwarzen Füller.',
-      trust1Title: 'EU-Datenbank (Frankfurt)',
-      trust1Text: 'Deine Einträge liegen strikt getrennt pro Konto in PostgreSQL (europe-west3).',
+      trust1Title: 'Eigene Datenbank',
+      trust1Text: 'Deine Einträge liegen auf dem Rechner, auf dem Notchwork läuft, strikt getrennt pro Konto.',
       trust2Title: 'Ohne externe Schrift-CDNs',
       trust2Text: 'Schriften und Skripte werden vollständig vom eigenen Server ausgeliefert.',
       trust3Title: 'Jederzeit portierbar',
@@ -246,9 +246,9 @@ export const translations = {
       exportJsonDesc: 'Maschinenlesbares Komplettarchiv aller Aufgaben, Notizen, Gewohnheiten, Stufen und Tagesprotokolle.',
       exportJsonBtn: 'JSON herunterladen',
       installHeading: 'Als App nutzen (PWA)',
-      installDesc: 'Installiere Notchwork auf dem Smartphone oder Desktop für schnellen Zugriff im Vollbild.',
+      installDesc: 'Notchwork bekommt ein eigenes Fenster und ein Symbol im Startmenü oder auf dem Home-Bildschirm.',
       installedAlready: 'Bereits als App installiert.',
-      installNotReady: 'Öffne die Seite im Browser (Chrome, Edge oder Safari auf iOS), um sie zum Home-Bildschirm hinzuzufügen.',
+      installNotReady: 'Schon installiert? Dann öffne Notchwork über das Startmenü. Sonst geht es in Chrome oder Edge über das Installieren-Symbol in der Adressleiste.',
       legalHeading: 'Rechtliches',
       dangerHeading: 'Konto & Daten löschen',
       dangerDesc:
@@ -294,11 +294,11 @@ export const translations = {
         },
         {
           heading: '3. Speicherort und Selbsthosting',
-          body: 'Die PostgreSQL-Datenbank wird in der EU-Region Frankfurt (europe-west3) betrieben. Schriftarten (Fraunces, Plus Jakarta Sans, IBM Plex Mono) und Anwendungs-Skripte werden vollständig vom eigenen Server ausgeliefert — es finden keine Anfragen an externe Schrift-CDNs oder Werbe-Tracker statt.',
+          body: 'Die PostgreSQL-Datenbank läuft auf demselben Rechner wie Notchwork selbst. Schriftarten und Anwendungs-Skripte werden vollständig vom eigenen Server ausgeliefert — es finden keine Anfragen an externe Schrift-CDNs oder Werbe-Tracker statt.',
         },
         {
           heading: '4. Sicherheit und Schutz vor Missbrauch',
-          body: 'Alle geschützten API-Endpunkte prüfen kryptografisch verifizierte Anmeldetoken. Ratenbegrenzungen (Rate Limiting) und ein Bot-Schutzfeld sichern Anmelde-Link-Anfragen ab. Es werden keine privaten Datenbankschlüssel an den Browser ausgeliefert.',
+          body: 'Alle geschützten API-Endpunkte prüfen kryptografisch verifizierte Anmeldetoken. Ratenbegrenzungen (Rate Limiting) schützen die Anmeldung. Es werden keine privaten Datenbankschlüssel an den Browser ausgeliefert.',
         },
         {
           heading: '5. Deine Rechte (Art. 15–20 DSGVO)',
@@ -436,7 +436,7 @@ export const translations = {
       copyMarkdown: 'Copy as Markdown',
     },
     auth: {
-      headline: 'Your calm Bullet Journal on the web.',
+      headline: 'Your calm Bullet Journal.',
       subheadline:
         'Log tasks, events, notes, and daily habit levels in under ten seconds. Every year grid pairs color with distinct symbols, and your data exports cleanly to Markdown or JSON anytime.',
       googleCta: 'Continue with Google',
@@ -447,8 +447,8 @@ export const translations = {
       providersNote:
         'We only keep your name and email address from Google. No password, no ads.',
       imageAlt: 'Open archival dot-grid notebook beside a walnut wood joinery block and a matte black fountain pen.',
-      trust1Title: 'EU Database (Frankfurt)',
-      trust1Text: 'Your records live isolated per account in PostgreSQL (europe-west3).',
+      trust1Title: 'Your own database',
+      trust1Text: 'Your entries stay on the computer that runs Notchwork, kept apart per account.',
       trust2Title: 'Self-hosted fonts & scripts',
       trust2Text: 'Fonts and bundles are served directly from our own server with no external font CDNs.',
       trust3Title: 'Portable anytime',
@@ -638,9 +638,9 @@ export const translations = {
       exportJsonDesc: 'Structured machine-readable archive of all entries, habits, levels, and logs.',
       exportJsonBtn: 'Download JSON',
       installHeading: 'Install as App (PWA)',
-      installDesc: 'Install Notchwork on your phone or desktop for fast full-screen access.',
+      installDesc: 'Notchwork gets its own window and an icon in the start menu or on the home screen.',
       installedAlready: 'Already installed as an app.',
-      installNotReady: 'Open in a supported browser (Chrome, Edge, or Safari on iOS) to add Notchwork to your Home Screen.',
+      installNotReady: 'Already installed? Open Notchwork from the start menu. Otherwise use the install icon in the address bar of Chrome or Edge.',
       legalHeading: 'Legal',
       dangerHeading: 'Delete account & data',
       dangerDesc:
@@ -686,11 +686,11 @@ export const translations = {
         },
         {
           heading: '3. Storage Location & Self-Hosting',
-          body: 'Your PostgreSQL database runs in the EU region Frankfurt (europe-west3). All fonts (Fraunces, Plus Jakarta Sans, IBM Plex Mono) and scripts are self-hosted directly from our server — zero external font CDNs or ad trackers.',
+          body: 'The PostgreSQL database runs on the same computer as Notchwork itself. All fonts and scripts are self-hosted directly from our server — zero external font CDNs or ad trackers.',
         },
         {
           heading: '4. Security & Abuse Protection',
-          body: 'Protected API routes verify signed authentication tokens server-side. Rate limiting and a bot honeypot protect email-link sign-in requests. No private database credentials ever reach the browser.',
+          body: 'Protected API routes verify signed authentication tokens server-side. Rate limiting protects sign-in. No private database credentials ever reach the browser.',
         },
         {
           heading: '5. Your Rights (Art. 15–20 GDPR)',

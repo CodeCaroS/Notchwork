@@ -1,6 +1,6 @@
 # notchwork
 
-A digital bullet journal: a "Heute" page with rapid logging, habits with levels and a year-in-dots grid, monthly and future log, migration of open tasks, collections, and export as Markdown or JSON. Accounts are hosted in the EU; no AI features, no third-party font CDNs.
+A digital bullet journal: a "Heute" page with rapid logging, habits with levels and a year-in-dots grid, monthly and future log, migration of open tasks, collections, and export as Markdown or JSON. It runs on your own computer; no AI features, no third-party font CDNs.
 
 ## Sign-in
 
@@ -11,6 +11,7 @@ notchwork signs people in with Google only (Sign in with Apple was dropped: it n
 1. Copy `.env.example` to `.env`. Set at least `SQL_PASSWORD`, `BETTER_AUTH_SECRET` and one sign-in provider
 2. Start: `docker compose up -d --build`
 3. Open http://localhost:3000
+4. Install it as an app: Account, then "Install app", or the install icon in the address bar of Chrome or Edge. It then has its own window. Docker has to run for new entries to be saved; without it the app shows what it loaded last and sends new lines later
 
 The stack has two containers: the app and Postgres 17 (data in the `db-data` volume). Database migrations run automatically when the app starts. Change the host port with `APP_PORT` in `.env`.
 
