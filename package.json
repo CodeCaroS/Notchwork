@@ -14,7 +14,7 @@
     "build:server": "esbuild server.ts --bundle --platform=node --format=esm --packages=external --target=node22 --outfile=server.mjs"
   },
   "dependencies": {
-    "better-auth": "^1.7.31",
+    "better-auth": "^1.7.32",
     "compression": "^1.8.2",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
@@ -42,7 +42,7 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
   }
